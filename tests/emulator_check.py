@@ -38,6 +38,8 @@ def shot(name):
     out = io.BytesIO()
     Image.open(io.BytesIO(raw)).convert("RGB").resize((768, 450)).save(out, "JPEG", quality=70)
     print("SHOT", name, base64.b64encode(out.getvalue()).decode())
+# Run every check with song-name access switched on, as the owner will have it.
+adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + PKG + ".MediaAccess")
 start(); print("HOME", focus(), texts()); shot("home")
 start(); tap("All apps"); shot("apps")
 for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],

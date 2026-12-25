@@ -20,7 +20,10 @@ forbidden = {
 assert not permissions.intersection(forbidden), permissions.intersection(forbidden)
 application = manifest.find("application")
 assert application is not None
-assert not application.findall("service")
+# The one service only unlocks song titles, and only Android itself may bind it.
+services = application.findall("service")
+assert [e.get(ANDROID + "name") for e in services] == [".MediaAccess"]
+assert services[0].get(ANDROID + "permission") == "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
 assert not application.findall("receiver")
 activity = application.find("activity")
 assert activity is not None

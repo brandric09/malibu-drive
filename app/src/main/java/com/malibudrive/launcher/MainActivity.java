@@ -24,6 +24,10 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -79,6 +83,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private AlertDialog obdDialog;
     private int bg, card, text, muted, border, accent, accentSoft;
 
+    private TextView songTitle, songArtist;
+    private MediaSessionManager sessions;
+    private MediaController player;
+    private final MediaController.Callback playerCallback = new MediaController.Callback() {
+        @Override public void onMetadataChanged(MediaMetadata data) { showSong(); }
+        @Override public void onPlaybackStateChanged(PlaybackState state) { showSong(); }
+        @Override public void onSessionDestroyed() { followPlayer(null); }
+    };
+    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener = this::pickPlayer;
+
     private final Runnable clockTick = new Runnable() {
         @Override public void run() {
             if (!resumed) return;
@@ -104,10 +118,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
         autoCheckCar();
+        watchMusic();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        stopWatchingMusic();
         handler.removeCallbacks(clockTick);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         if (obdReader != null) { obdReader.cancel(); obdReader = null; }
@@ -291,8 +307,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         TextView kicker = label("MUSIC", 13, accent, true);
         kicker.setLetterSpacing(0.12f);
         words.addView(kicker);
-        words.addView(label("Your music", 22, text, true));
-        words.addView(label("Tap to open", 14, muted, false));
+        songTitle = label("Your music", 22, text, true);
+        songArtist = label("Tap to open", 14, muted, false);
+        for (TextView line : new TextView[] {songTitle, songArtist}) {
+            line.setSingleLine(true);
+            line.setEllipsize(TextUtils.TruncateAt.END);
+            words.addView(line);
+        }
         LinearLayout.LayoutParams wordsLp = new LinearLayout.LayoutParams(0, -2, 1);
         wordsLp.leftMargin = dp(12);
         details.addView(words, wordsLp);
@@ -313,6 +334,59 @@ public final class MainActivity extends Activity implements SensorEventListener 
         addShortcut(shortcuts, "Camera", "camera", "Choose your camera app", "camera");
         addAction(shortcuts, "Car health", "health", v -> showVehicle());
         addAction(shortcuts, "All apps", "apps", v -> showApps());
+        showSong();
+    }
+
+    private ComponentName mediaAccess() { return new ComponentName(this, MediaAccess.class); }
+
+    /** Only while the launcher is visible; without notification access the card stays generic. */
+    private void watchMusic() {
+        stopWatchingMusic();
+        try {
+            sessions = (MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+            if (sessions == null) return;
+            sessions.addOnActiveSessionsChangedListener(sessionsListener, mediaAccess(), handler);
+            pickPlayer(sessions.getActiveSessions(mediaAccess()));
+        } catch (SecurityException e) { sessions = null; followPlayer(null); }
+    }
+
+    private void stopWatchingMusic() {
+        if (sessions != null) sessions.removeOnActiveSessionsChangedListener(sessionsListener);
+        sessions = null;
+        if (player != null) player.unregisterCallback(playerCallback);
+        player = null;
+    }
+
+    private void pickPlayer(List<MediaController> found) {
+        MediaController best = null;
+        if (found != null) for (MediaController c : found) {
+            PlaybackState state = c.getPlaybackState();
+            if (state != null && state.getState() == PlaybackState.STATE_PLAYING) { best = c; break; }
+            if (best == null) best = c;
+        }
+        followPlayer(best);
+    }
+
+    private void followPlayer(MediaController next) {
+        if (player != null) player.unregisterCallback(playerCallback);
+        player = next;
+        if (player != null) player.registerCallback(playerCallback, handler);
+        showSong();
+    }
+
+    private void showSong() {
+        if (songTitle == null) return;
+        MediaMetadata data = player == null ? null : player.getMetadata();
+        String title = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_TITLE);
+        String artist = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        boolean known = title != null && !title.trim().isEmpty();
+        songTitle.setText(known ? title : "Your music");
+        songArtist.setText(!known ? "Tap to open" : artist == null ? "" : artist);
+    }
+
+    private void openSongAccess() {
+        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+        catch (ActivityNotFoundException | SecurityException e) { toast("This screen has no notification access setting."); }
     }
 
     private void addControl(LinearLayout row, String text, String description, boolean main, int key) {
@@ -442,6 +516,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
             page.addView(note("Android phones use Car Connect on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
+            section(page, "MUSIC");
+            setting(page, "Show song names", "Turn on Malibu Drive in the list that opens", v -> openSongAccess());
             section(page, "OFFLINE MAPS");
             page.addView(note("In Google Maps, tap your picture, then Offline maps, and download your area while online."));
         } else {
