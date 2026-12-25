@@ -357,7 +357,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         shortcuts.setPadding(dp(6), 0, dp(6), 0);
         root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(114)));
         addShortcut(shortcuts, "Phone", "phone", "Choose your phone app", "phone");
-        addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app", "connect");
+        addShortcut(shortcuts, "Android", "android_auto", "Choose your Android Auto app", "connect");
+        addShortcut(shortcuts, "iPhone", "carplay", "Choose your CarPlay app", "iphone");
         addShortcut(shortcuts, "Radio", "radio", "Choose your radio app", "radio");
         addShortcut(shortcuts, "Camera", "camera", "Choose your camera app", "camera");
         addAction(shortcuts, "Car health", "health", v -> openCarHealth());
@@ -503,6 +504,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         switch (icon) {
             case "phone": color = "#1F8F55"; break;
             case "connect": color = "#2F63D6"; break;
+            case "iphone": color = "#3F4A63"; break;
             case "radio": color = "#D4641F"; break;
             case "camera": color = "#7450CC"; break;
             case "health": color = "#CC3B55"; break;
@@ -627,14 +629,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
             shortcutSetting(page, "Music", "music");
             shortcutSetting(page, "Radio", "radio");
             shortcutSetting(page, "Phone", "phone");
-            shortcutSetting(page, "Car Connect (Android)", "android_auto");
+            shortcutSetting(page, "Android button", "android_auto");
             shortcutSetting(page, "Camera app", "camera");
             shortcutSetting(page, "Existing car diagnostic app", "diagnostics");
         } else if (settingsTab == 2) {
             section(page, "PHONE");
             setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
-            page.addView(note("Android phones use Car Connect on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
+            page.addView(note("Use the Android or iPhone button on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
             section(page, "MUSIC AND CAR ALERTS");
             setting(page, "Show songs, directions and car alerts", "Turn on Malibu Drive in the list that opens", v -> openSongAccess());
             section(page, "OFFLINE MAPS");
@@ -859,7 +861,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 pickApp(title, key, false); return;
             }
             AppEntry found = entries.get(match);
-            // Car Connect is matched again on each tap and only saved when chosen in Settings.
+            // The Android button is matched again on each tap and only saved when chosen in Settings.
             SharedPreferences.Editor edit = prefs.edit().putString("shortcut_label_" + key, found.label);
             if (!key.equals("android_auto"))
                 edit.putString("shortcut_" + key, found.component.flattenToString());
@@ -876,7 +878,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(
                     "https://github.com/andreknieriem/open-headunit/releases")));
         } catch (ActivityNotFoundException | SecurityException e) {
-            toast("Install Open Headunit from the Play Store to use Car Connect.");
+            toast("Install Open Headunit from the Play Store to use the Android button.");
         }
     }
 

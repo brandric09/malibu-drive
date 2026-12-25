@@ -43,6 +43,10 @@ final class LineIcon extends Drawable {
                 line(c, 7, 3, 10, 8, 8, 10, 11, 13.5f, 14, 16, 16, 14, 21, 17, 20, 21, 14, 20.5f, 8, 16, 4, 10, 3, 4, 7, 3);
                 break;
             case "connect": line(c, 12, 3, 20, 21, 12, 16, 4, 21, 12, 3); break;
+            case "iphone":
+                c.drawRoundRect(7, 2, 17, 22, 2.5f, 2.5f, p);
+                line(c, 10.5f, 18.5f, 13.5f, 18.5f);
+                break;
             case "radio":
                 line(c, 3, 9, 21, 9, 21, 20, 3, 20, 3, 9);
                 line(c, 6, 9, 17, 3);

@@ -58,7 +58,8 @@ public class LauncherUiTest {
     @Test public void homeContainsRealShortcutsAndSettings() {
         assertNotNull(find("Malibu Drive"));
         assertNotNull(find("Navigate  ›"));
-        assertNotNull(find("Car Connect"));
+        assertNotNull(find("Android"));
+        assertNotNull(find("iPhone"));
         assertNotNull(find("Radio"));
         assertNotNull(find("Camera"));
         assertNotNull(find("Car health"));
@@ -138,12 +139,19 @@ public class LauncherUiTest {
     @Test public void carConnectOpensOpenHeadunitFirst() {
         install("Open Headunit", "example.headunit");
         install("ZLink", "example.zlink");
-        tap("Car Connect");
+        tap("Android");
         assertEquals("example.headunit", startedPackage());
     }
 
+    @Test public void iPhoneOpensZlink() {
+        install("Open Headunit", "example.headunit");
+        install("ZLink", "example.zlink");
+        tap("iPhone");
+        assertEquals("example.zlink", startedPackage());
+    }
+
     @Test public void carConnectWithoutEitherOpensDownloadPage() {
-        tap("Car Connect");
+        tap("Android");
         Intent i = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(Intent.ACTION_VIEW, i.getAction());
         assertTrue(i.getDataString().endsWith("/open-headunit/releases"));
@@ -199,7 +207,7 @@ public class LauncherUiTest {
         tap("Settings");
         assertNotNull(find("Day and night mode"));
         tap("Apps");
-        assertNotNull(find("Car Connect (Android)"));
+        assertNotNull(find("Android button"));
         tap("Car");
         assertNotNull(find("Check car when launcher opens"));
         tap("Phone & maps");
