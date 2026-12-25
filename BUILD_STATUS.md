@@ -125,3 +125,11 @@ EVIDENCE: logic + manifest tests PASS; APK compiled and apksigner verified (v2, 
 NOT DONE: APK never launched on any device; Robolectric UI tests not run; download to the dev session blocked by network policy; hardware compatibility unverified; standalone radio/Bluetooth/CarPlay screens not built.
 APPROVALS: source upload to this repo (yes). None for car changes.
 NEXT: owner installs the APK on their phone and reports whether it opens.
+
+## Checkpoint 2026-12-25 ~14:50 CST: app feature pass
+CHANGES: Radio tile; tabbed Settings; Bluetooth settings and CarPlay (ZLink) rows; Car Connect stays Open Headunit only; preview matched.
+EVIDENCE: CI logic + manifest tests and 9 Robolectric screen tests PASS (commit 2a753240); APK built. Preview click-through PASS.
+NOT VERIFIED: APK never run on a device; nothing checked on the head unit (radio app, CarPlay, camera, steering keys, CAN, OBD adapter, Open Headunit).
+NOT BUILT: own FM/AM tuner, call screen, camera view (need vendor interfaces, unconfirmed); live map tile (needs owner's Maps key).
+APPROVALS: none for car changes.
+NEXT: owner downloads latest APK from Actions and installs on phone, later on radio.
