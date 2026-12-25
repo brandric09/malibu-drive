@@ -1,0 +1,48 @@
+#!/usr/bin/env python3
+"""Install the built APK on an emulator, tap every control, report what happens."""
+import re, subprocess, sys, time, xml.etree.ElementTree as ET
+PKG = "com.malibudrive.launcher"
+def adb(*a):
+    return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=90).stdout
+def nodes():
+    for _ in range(4):
+        adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = adb("shell", "cat", "/sdcard/u.xml")
+        if x.startswith("<?xml"): return list(ET.fromstring(x.encode()).iter("node"))
+        time.sleep(2)
+    return []
+def texts(): return [n.get("text") for n in nodes() if n.get("text")]
+def focus():
+    m = re.search(r"mCurrentFocus=.*?\s([\w.]+/[\w.$]+|[^}]+)\}", adb("shell", "dumpsys", "window"))
+    return m.group(1) if m else "?"
+def start():
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity"); time.sleep(2)
+def tap(label):
+    for n in nodes():
+        if n.get("text") == label:
+            a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+            adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(3)
+            return True
+    return False
+fails = []
+adb("shell", "wm", "size", "1024x600"); adb("shell", "wm", "density", "160")
+adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+print(adb("install", "-r", sys.argv[1]).strip())
+adb("logcat", "-c")
+start(); print("HOME", focus(), texts())
+for path in [["NAVIGATE  ›"], ["▶  /  Ⅱ"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],
+             ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
+             ["Settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
+             ["Settings", "Phone & maps", "Apple CarPlay"], ["Settings", "Car"], ["Settings", "Car", "Android home-app settings"],
+             ["Settings", "Day and night mode"]]:
+    start()
+    for label in path:
+        if not tap(label):
+            fails.append(f"{path}: no control '{label}'"); break
+    print("TAP", " > ".join(path), "| focus:", focus(), "| screen:", texts()[:14])
+log = adb("logcat", "-d")
+crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l) or f"ANR in {PKG}" in l]
+if crash: fails.append("crash: " + "\n".join(crash[:10]))
+print("RESULT", "FAIL " + repr(fails) if fails else "PASS no crashes, every control found")
+sys.exit(1 if fails else 0)
