@@ -204,10 +204,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void chooseColors(boolean day) {
         bg = Color.parseColor(day ? "#E8ECF8" : "#0B0E14");
-        card = Color.parseColor(day ? "#FFFFFF" : "#1B202B");
+        card = Color.parseColor(day ? "#9EFFFFFF" : "#1FFFFFFF");
         text = Color.parseColor(day ? "#0B0D11" : "#F5F7FB");
         muted = Color.parseColor(day ? "#3D4452" : "#C3CAD8");
-        border = card;
+        border = Color.parseColor(day ? "#FFFFFFFF" : "#40FFFFFF");
         int style = prefs.getInt("accent", 0);
         String[] dark = {"#2F63D6", "#006F61", "#386438", "#714A17"};
         String[] light = {"#8FB6FF", "#56DDC2", "#A7DE91", "#FFCE83"};
@@ -270,7 +270,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
         FrameLayout navigation = new FrameLayout(this);
         navigation.setBackground(surface(32));
         navigation.setClipToOutline(true);
-        navigation.setElevation(dp(2));
         navigation.addView(new MapArt(this, day), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout navLabel = new LinearLayout(this);
         navLabel.setOrientation(LinearLayout.VERTICAL);
@@ -290,7 +289,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.setOrientation(LinearLayout.VERTICAL);
         music.setPadding(dp(20), dp(18), dp(20), dp(18));
         music.setBackground(surface(32));
-        music.setElevation(dp(2));
         music.setOnClickListener(v -> openShortcut("music", "Choose your music app"));
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
         musicLp.leftMargin = dp(12);
@@ -331,6 +329,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.addView(controls, new LinearLayout.LayoutParams(-1, dp(64)));
 
         LinearLayout shortcuts = row();
+        shortcuts.setBackground(surface(40));
+        shortcuts.setPadding(dp(6), 0, dp(6), 0);
         root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(114)));
         addShortcut(shortcuts, "Phone", "phone", "Choose your phone app", "phone");
         addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app", "connect");
@@ -398,7 +398,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         t.setTextSize(20);
         t.setContentDescription(description);
         int fill = main ? this.text : accentSoft;
-        t.setTextColor(main ? card : this.text);
+        t.setTextColor(main ? (isDay() ? Color.WHITE : Color.parseColor("#0B0D11")) : this.text);
         t.setBackground(rounded(fill, fill, 32));
         t.setOnClickListener(v -> mediaKey(key));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
@@ -409,7 +409,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private TextView pill(String value, String icon) {
         TextView t = button(value, false);
         t.setBackground(surface(28));
-        t.setElevation(dp(1));
         t.setCompoundDrawables(new LineIcon(icon, accent, dp(20)), null, null, null);
         t.setCompoundDrawablePadding(dp(6));
         t.setPadding(dp(14), 0, dp(14), 0);
@@ -434,10 +433,25 @@ public final class MainActivity extends Activity implements SensorEventListener 
         return layers;
     }
 
-    private GradientDrawable wallpaper(boolean day) {
-        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, day
-                ? new int[] {Color.parseColor("#DDE7FB"), Color.parseColor("#E9E3F7")}
+    /** Soft colour glows behind the glass; drawn once, nothing animates. */
+    private LayerDrawable wallpaper(boolean day) {
+        GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TL_BR, day
+                ? new int[] {Color.parseColor("#E6EAF6"), Color.parseColor("#E9E3F7")}
                 : new int[] {Color.parseColor("#0B0E14"), Color.parseColor("#141022")});
+        return new LayerDrawable(new Drawable[] {base,
+                glow(day ? "#8FB4FF" : "#553A6FE0", 0.08f, 0.85f),
+                glow(day ? "#C9A6F5" : "#558A55D0", 0.88f, 0.18f),
+                glow(day ? "#9FE0D0" : "#40208C7A", 0.60f, 1.0f)});
+    }
+
+    private GradientDrawable glow(String color, float x, float y) {
+        GradientDrawable g = new GradientDrawable();
+        int solid = Color.parseColor(color);
+        g.setColors(new int[] {solid, solid & 0x00FFFFFF});
+        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g.setGradientCenter(x, y);
+        g.setGradientRadius(dp(430));
+        return g;
     }
 
     private GradientDrawable surface(int radius) { return rounded(card, border, radius); }
@@ -449,8 +463,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void addAction(LinearLayout container, String title, String icon, View.OnClickListener click) {
         TextView t = button(title, false);
         t.setTextSize(15);
-        t.setBackground(surface(30));
-        t.setElevation(dp(2));
+        t.setBackgroundColor(Color.TRANSPARENT);
         t.setCompoundDrawables(null, badge(icon), null, null);
         t.setCompoundDrawablePadding(dp(8));
         t.setPadding(dp(4), dp(14), dp(4), dp(8));
@@ -482,7 +495,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(bg);
+        scroll.setBackground(wallpaper(day));
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(22), dp(16), dp(22), dp(24));
@@ -702,7 +715,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(10), dp(16), 0);
-        root.setBackgroundColor(bg);
+        root.setBackground(wallpaper(isDay()));
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(label(appsTitle, 24, text, true), new LinearLayout.LayoutParams(0, dp(48), 1));

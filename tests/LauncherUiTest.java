@@ -79,7 +79,7 @@ public class LauncherUiTest {
         assertNotNull(find("Night"));
         assertNotNull(find("Camera"));
         assertEquals(Color.parseColor("#0B0E14"),
-                ((android.graphics.drawable.GradientDrawable) ((ViewGroup) activity.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0).getBackground()).getColors()[0]);
+                ((android.graphics.drawable.GradientDrawable) ((android.graphics.drawable.LayerDrawable) ((ViewGroup) activity.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0).getBackground()).getDrawable(0)).getColors()[0]);
     }
 
     @Test public void dayNightButtonFlipsInOneTap() {
