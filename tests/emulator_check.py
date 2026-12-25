@@ -16,11 +16,12 @@ def focus():
     m = re.search(r"mCurrentFocus=.*?\s([\w.]+/[\w.$]+|[^}]+)\}", adb("shell", "dumpsys", "window"))
     return m.group(1) if m else "?"
 def start():
-    adb("shell", "am", "force-stop", PKG)
-    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity"); time.sleep(2)
+    for p in (PKG, "com.android.settings", "com.android.chrome"):
+        adb("shell", "am", "force-stop", p)
+    adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n", PKG + "/.MainActivity"); time.sleep(2)
 def tap(label):
     for n in nodes():
-        if n.get("text") == label:
+        if n.get("text", "").lower() == label.lower():
             a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
             adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2)); time.sleep(3)
             return True
@@ -31,7 +32,7 @@ adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confi
 print(adb("install", "-r", sys.argv[1]).strip())
 adb("logcat", "-c")
 start(); print("HOME", focus(), texts())
-for path in [["NAVIGATE  ›"], ["▶  /  Ⅱ"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],
+for path in [["NAVIGATE  ›"], ["▶  /  Ⅱ"], ["Your music"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],
              ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
              ["Settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
              ["Settings", "Phone & maps", "Apple CarPlay"], ["Settings", "Car"], ["Settings", "Car", "Android home-app settings"],
