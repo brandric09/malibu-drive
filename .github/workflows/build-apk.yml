@@ -1,7 +1,7 @@
 name: Build test APK
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write   # to attach the tested APK to a release
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -35,3 +35,9 @@ jobs:
           arch: x86_64
           ram-size: 2048M
           script: python3 tests/emulator_check.py build/Malibu_Drive_TEST.apk
+      - name: Direct APK download (only after every check passed)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp build/Malibu_Drive_TEST.apk Malibu_Drive.apk
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Malibu Drive (test)" --notes "Latest APK that passed the checks."
+          gh release upload latest Malibu_Drive.apk --clobber
