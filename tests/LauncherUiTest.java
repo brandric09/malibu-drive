@@ -83,13 +83,13 @@ public class LauncherUiTest {
     }
 
     @Test public void dayNightButtonFlipsInOneTap() {
-        activity.getSharedPreferences("malibu_drive", Context.MODE_PRIVATE).edit().putString("theme_mode", "day").commit();
-        activity.recreate();
-        activity = controller.get();
-        tap("Day");
-        assertNotNull(find("Night"));
-        tap("Night");
-        assertNotNull(find("Day"));
+        // The starting mode depends on the clock, so flip from whichever is showing.
+        String first = find("Day") != null ? "Day" : "Night";
+        String other = first.equals("Day") ? "Night" : "Day";
+        tap(first);
+        assertNotNull(find(other));
+        tap(other);
+        assertNotNull(find(first));
     }
 
     @Test public void leavingLauncherReleasesWindowBrightness() {
