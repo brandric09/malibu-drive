@@ -140,3 +140,12 @@ EVIDENCE: run 51848150509 = success. APK installed on an Android 11 emulator at 
 LIMITS: emulator has no radio app, ZLink, Open Headunit, OBD adapter or car hardware; speed not measured.
 FIRMWARE: searched again; no official or board-verified image or tested recovery found. Forum files are unverified; an XDA report describes a same-build unit that stayed dead after flashing. No flashing.
 NEXT: owner installs the APK on the radio while parked, choosing "Just once" at the home-app prompt.
+
+## Checkpoint 2026-12-25 17:30 CST: glass look
+BASELINE: fb45d34, run 51862939990 = success; release "latest" updated 23:24:52Z.
+CHANGES: glass panels; separate Android Auto (Open Headunit only) and iPhone (ZLink) buttons; automatic night at sunset (approximate, central US, no location used); Day/Night tap holds until next sunrise or sunset; Android settings access; song titles, Google Maps next turn and ZUS alert banner through notification access; Car health opens the ZUS app when installed.
+EVIDENCE: logic and manifest tests, 17 screen tests, emulator tap-through at 1024x600 with no crashes; day and night screenshots viewed.
+NOT VERIFIED ON THE RADIO: this build; ZUS app and adapter pairing; whether ZLink shares song info; Maps turn text from a real route; Open Headunit without the USB device; speed.
+NOT POSSIBLE FROM THE LAUNCHER: showing the live Android Auto or CarPlay map inside the home screen.
+PRODUCTION STATE: an earlier build is on the radio. APPROVALS: owner installs it himself.
+NEXT: owner installs this build and turns on Settings > Phone & maps > Show songs, directions and car alerts.
