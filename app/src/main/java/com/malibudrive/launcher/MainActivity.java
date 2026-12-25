@@ -397,8 +397,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         TextView t = button(text, main);
         t.setTextSize(20);
         t.setContentDescription(description);
-        int fill = main ? text : accentSoft;
-        t.setTextColor(main ? card : text);
+        int fill = main ? this.text : accentSoft;
+        t.setTextColor(main ? card : this.text);
         t.setBackground(rounded(fill, fill, 32));
         t.setOnClickListener(v -> mediaKey(key));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
