@@ -504,7 +504,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         switch (icon) {
             case "phone": color = "#1F8F55"; break;
             case "connect": color = "#2F63D6"; break;
-            case "iphone": color = "#3F4A63"; break;
+            case "iphone": color = "#56678C"; break;
             case "radio": color = "#D4641F"; break;
             case "camera": color = "#7450CC"; break;
             case "health": color = "#CC3B55"; break;
@@ -546,14 +546,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void addAction(LinearLayout container, String title, String icon, View.OnClickListener click) {
         TextView t = button(title, false);
-        t.setTextSize(15);
+        t.setTextSize(14);
         t.setBackgroundColor(Color.TRANSPARENT);
         t.setCompoundDrawables(null, badge(icon), null, null);
         t.setCompoundDrawablePadding(dp(8));
-        t.setPadding(dp(4), dp(14), dp(4), dp(8));
+        t.setPadding(0, dp(14), 0, dp(8));
         t.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-        if (container.getChildCount() > 0) lp.leftMargin = dp(10);
+        if (container.getChildCount() > 0) lp.leftMargin = dp(2);
         container.addView(t, lp);
     }
 
