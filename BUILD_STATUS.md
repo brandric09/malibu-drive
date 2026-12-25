@@ -134,3 +134,9 @@ NOT BUILT: own FM/AM tuner, call screen, camera view (need vendor interfaces, un
 APPROVALS: none for car changes.
 NEXT: owner downloads latest APK from Actions and installs on phone, later on radio.
 UPDATE: run 51846447235 (commit aa5f316a) = success, latest APK. Earlier run 51846140150 failed only on a Maven 429 download limit.
+
+## Checkpoint 2026-12-25 ~15:15 CST
+EVIDENCE: run 51848150509 = success. APK installed on an Android 11 emulator at 1024x600; every control tapped; no crash or ANR. Latest APK is this run's artifact.
+LIMITS: emulator has no radio app, ZLink, Open Headunit, OBD adapter or car hardware; speed not measured.
+FIRMWARE: searched again; no official or board-verified image or tested recovery found. Forum files are unverified; an XDA report describes a same-build unit that stayed dead after flashing. No flashing.
+NEXT: owner installs the APK on the radio while parked, choosing "Just once" at the home-app prompt.
