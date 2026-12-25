@@ -285,23 +285,23 @@ public final class MainActivity extends Activity implements SensorEventListener 
         art.setImageDrawable(new LineIcon("music", accent, dp(44)));
         art.setScaleType(ImageView.ScaleType.CENTER);
         art.setBackground(rounded(accentSoft, accentSoft, 18));
-        details.addView(art, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        details.addView(art, new LinearLayout.LayoutParams(dp(76), dp(76)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         TextView kicker = label("MUSIC", 13, accent, true);
         kicker.setLetterSpacing(0.12f);
         words.addView(kicker);
-        words.addView(label("Your music", 25, text, true));
+        words.addView(label("Your music", 22, text, true));
         words.addView(label("Tap to open", 14, muted, false));
         LinearLayout.LayoutParams wordsLp = new LinearLayout.LayoutParams(0, -2, 1);
-        wordsLp.leftMargin = dp(16);
+        wordsLp.leftMargin = dp(12);
         details.addView(words, wordsLp);
         music.addView(details);
         music.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
 
         LinearLayout controls = row();
         addControl(controls, "⏮", "Previous track", false, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
-        addControl(controls, "▶  /  Ⅱ", "Play or pause active music", true, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        addControl(controls, "▶ / Ⅱ", "Play or pause active music", true, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         addControl(controls, "⏭", "Next track", false, KeyEvent.KEYCODE_MEDIA_NEXT);
         music.addView(controls, new LinearLayout.LayoutParams(-1, dp(60)));
 
@@ -344,7 +344,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void addAction(LinearLayout container, String title, String icon, View.OnClickListener click) {
         TextView t = button(title, false);
-        t.setTextSize(17);
+        t.setTextSize(15);
         t.setBackground(surface(20));
         t.setElevation(dp(2));
         t.setCompoundDrawables(null, new LineIcon(icon, accent, dp(36)), null, null);
