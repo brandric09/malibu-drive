@@ -118,3 +118,10 @@ STATE: preview updated; source not compiled for Android (no SDK here, dl.google.
 VENDOR-DEPENDENT (assumed until inspected on unit): FM/AM tuner, Bluetooth calls, reverse camera, steering wheel keys, audio DSP, CAN, CarPlay (ZLink).
 PREPARED: .github/workflows/build-apk.yml (not yet run). CI makes a throwaway test signing key per build, so a newer test APK needs the old one uninstalled.
 APPROVALS: none for car changes. NEXT: owner creates empty private GitHub repo "malibu-drive"; push source; get APK from Actions.
+
+## Checkpoint 2026-12-25 14:4x CST: first APK built
+BASELINE: main db538c69686ab9a8d7682a07c0dacaa8b5eba850; GitHub Actions run 51845120677 = success.
+EVIDENCE: logic + manifest tests PASS; APK compiled and apksigner verified (v2, v3). Artifact "Malibu_Drive_TEST".
+NOT DONE: APK never launched on any device; Robolectric UI tests not run; download to the dev session blocked by network policy; hardware compatibility unverified; standalone radio/Bluetooth/CarPlay screens not built.
+APPROVALS: source upload to this repo (yes). None for car changes.
+NEXT: owner installs the APK on their phone and reports whether it opens.
