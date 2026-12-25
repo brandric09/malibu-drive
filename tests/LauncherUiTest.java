@@ -135,11 +135,11 @@ public class LauncherUiTest {
         return i.getComponent().getPackageName();
     }
 
-    @Test public void carConnectOpensZlinkFirst() {
+    @Test public void carConnectOpensOpenHeadunitFirst() {
         install("Open Headunit", "example.headunit");
         install("ZLink", "example.zlink");
         tap("Car Connect");
-        assertEquals("example.zlink", startedPackage());
+        assertEquals("example.headunit", startedPackage());
     }
 
     @Test public void carConnectWithoutEitherOpensDownloadPage() {
