@@ -10,4 +10,4 @@ for f in $(tr ':' ' ' < "$OUT/cp.txt"); do
   CP="$CP:$f"
 done
 javac -nowarn -d "$OUT/classes" -cp "$ANDROID_JAR$CP" app/src/main/java/com/malibudrive/launcher/*.java tests/LauncherUiTest.java tests/LauncherRenderTest.java
-java -cp "$OUT/classes$CP" org.junit.runner.JUnitCore com.malibudrive.launcher.LauncherUiTest com.malibudrive.launcher.LauncherRenderTest
+java -cp "$OUT/classes$CP:$ANDROID_JAR" org.junit.runner.JUnitCore com.malibudrive.launcher.LauncherUiTest com.malibudrive.launcher.LauncherRenderTest
