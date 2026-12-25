@@ -34,7 +34,7 @@ jobs:
           target: google_apis
           arch: x86_64
           ram-size: 2048M
-          script: python3 tests/emulator_check.py build/Malibu_Drive_TEST.apk
+          script: python3 -m pip install -q pillow && python3 tests/emulator_check.py build/Malibu_Drive_TEST.apk
       - name: Direct APK download (only after every check passed)
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |

@@ -31,8 +31,16 @@ adb("shell", "wm", "size", "1024x600"); adb("shell", "wm", "density", "160")
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 print(adb("install", "-r", sys.argv[1]).strip())
 adb("logcat", "-c")
-start(); print("HOME", focus(), texts())
-for path in [["NAVIGATE  ›"], ["▶  /  Ⅱ"], ["Your music"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],
+def shot(name):
+    import base64, io
+    from PIL import Image
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
+    out = io.BytesIO()
+    Image.open(io.BytesIO(raw)).convert("RGB").resize((768, 450)).save(out, "JPEG", quality=70)
+    print("SHOT", name, base64.b64encode(out.getvalue()).decode())
+start(); print("HOME", focus(), texts()); shot("home")
+start(); tap("All apps"); shot("apps")
+for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶  /  Ⅱ"], ["Your music"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],
              ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
              ["Settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
              ["Settings", "Phone & maps", "Apple CarPlay"], ["Settings", "Car"], ["Settings", "Car", "Android home-app settings"],

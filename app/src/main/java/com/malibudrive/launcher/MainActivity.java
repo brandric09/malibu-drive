@@ -35,11 +35,15 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.TextClock;
+import android.view.ViewGroup;
+import android.widget.AbsListView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -67,6 +71,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private long pendingSensorSince;
     private boolean showingSettings;
     private int settingsTab;
+    private boolean showingApps;
+    private String appsTitle, appsKey;
+    private boolean appsOpen, appsFromSettings;
     private Boolean lastDay;
     private ObdReader obdReader;
     private AlertDialog obdDialog;
@@ -114,11 +121,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        if (showingSettings) showSettings(); else showHome();
+        if (showingApps) showAppGrid(); else if (showingSettings) showSettings(); else showHome();
+    }
+
+    /** The radio's Home button returns to the launcher's home screen. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        showHome();
     }
 
     @Override public void onBackPressed() {
-        if (showingSettings) showHome(); else super.onBackPressed();
+        if (showingApps) closeApps(); else if (showingSettings) showHome(); else super.onBackPressed();
     }
 
     private void registerLightSensor() {
@@ -164,6 +177,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void maybeUpdateTheme() {
+        if (showingApps) return;
         boolean day = isDay();
         if (lastDay == null || lastDay != day) {
             if (showingSettings) showSettings(); else showHome();
@@ -171,11 +185,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void chooseColors(boolean day) {
-        bg = Color.parseColor(day ? "#FFFFFF" : "#0C171B");
+        bg = Color.parseColor(day ? "#E9EFED" : "#0C171B");
         card = Color.parseColor(day ? "#FFFFFF" : "#19292E");
         text = Color.parseColor(day ? "#000000" : "#F4FAF7");
         muted = Color.parseColor(day ? "#10201C" : "#C0D1CA");
-        border = Color.parseColor(day ? "#263C36" : "#3A5050");
+        border = Color.parseColor(day ? "#B9CBC5" : "#3A5050");
         int style = prefs.getInt("accent", 0);
         String[] dark = {"#006F61", "#20578E", "#386438", "#714A17"};
         String[] light = {"#56DDC2", "#90C6FF", "#A7DE91", "#FFCE83"};
@@ -201,6 +215,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void showHome() {
         showingSettings = false;
+        showingApps = false;
         boolean day = isDay();
         lastDay = day;
         chooseColors(day);
@@ -212,32 +227,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.setBackgroundColor(bg);
         setContentView(root);
 
+        // No clock here: the radio's status bar already shows one.
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = label("MALIBU DRIVE", 17, text, true);
-        title.setLetterSpacing(0.08f);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1.0f));
-
-        TextClock clock = new TextClock(this);
-        clock.setFormat12Hour("h:mm a");
-        clock.setFormat24Hour("HH:mm");
-        clock.setTextColor(text);
-        clock.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        clock.setTextSize(20);
-        clock.setGravity(Gravity.CENTER);
-        header.addView(clock, new LinearLayout.LayoutParams(dp(112), dp(48)));
-
-        TextView theme = button(day ? "☀  Day" : "☾  Night", false);
+        title.setLetterSpacing(0.16f);
+        header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1.0f));
+        TextView theme = pill(day ? "Day" : "Night", "sun");
         theme.setContentDescription("Change day and night mode");
         theme.setOnClickListener(v -> chooseTheme());
-        LinearLayout.LayoutParams themeLp = new LinearLayout.LayoutParams(dp(106), dp(42));
-        themeLp.leftMargin = dp(10);
-        header.addView(theme, themeLp);
-
-        TextView settings = button("Settings", false);
+        header.addView(theme, new LinearLayout.LayoutParams(dp(112), dp(44)));
+        TextView settings = pill("Settings", "gear");
         settings.setOnClickListener(v -> showSettings());
-        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(dp(106), dp(42));
-        settingsLp.leftMargin = dp(8);
+        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(dp(132), dp(44));
+        settingsLp.leftMargin = dp(10);
         header.addView(settings, settingsLp);
         root.addView(header);
 
@@ -248,91 +251,116 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.addView(cards, cardsLp);
 
         FrameLayout navigation = new FrameLayout(this);
-        navigation.setBackground(rounded(card, border, 18));
+        navigation.setBackground(surface(22));
         navigation.setClipToOutline(true);
+        navigation.setElevation(dp(2));
         navigation.addView(new MapArt(this, day), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout navLabel = new LinearLayout(this);
         navLabel.setOrientation(LinearLayout.VERTICAL);
-        navLabel.setPadding(dp(16), dp(10), dp(16), dp(10));
-        navLabel.setBackground(rounded(card, border, 12));
-        navLabel.addView(label("NAVIGATE  ›", 22, text, true));
-        navLabel.addView(label("Open your maps app", 14, muted, false));
+        navLabel.setPadding(dp(20), dp(10), dp(20), dp(10));
+        navLabel.setBackground(rounded(accent, accent, 18));
+        int onAccent = day ? Color.WHITE : Color.parseColor("#092B26");
+        navLabel.addView(label("Navigate  ›", 24, onAccent, true));
+        navLabel.addView(label("Open your maps app", 14, onAccent, false));
         FrameLayout.LayoutParams navTextLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         navTextLp.setMargins(dp(14), 0, 0, dp(14));
         navigation.addView(navLabel, navTextLp);
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
         navigation.setOnClickListener(v -> openShortcut("navigation", "Choose your navigation app"));
-        cards.addView(navigation, new LinearLayout.LayoutParams(0, -1, 1.3f));
+        cards.addView(navigation, new LinearLayout.LayoutParams(0, -1, 1.35f));
 
         LinearLayout music = new LinearLayout(this);
         music.setOrientation(LinearLayout.VERTICAL);
-        music.setPadding(dp(18), dp(14), dp(18), dp(14));
-        music.setBackground(rounded(card, border, 18));
-        music.setGravity(Gravity.CENTER_VERTICAL);
+        music.setPadding(dp(20), dp(18), dp(20), dp(18));
+        music.setBackground(surface(22));
+        music.setElevation(dp(2));
         music.setOnClickListener(v -> openShortcut("music", "Choose your music app"));
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
         musicLp.leftMargin = dp(12);
         cards.addView(music, musicLp);
-        LinearLayout musicDetails = row();
-        musicDetails.setGravity(Gravity.CENTER_VERTICAL);
-        TextView art = label("♫", 32, accent, true);
-        art.setSingleLine(false);
-        art.setMaxLines(1);
-        art.setGravity(Gravity.CENTER);
-        art.setBackground(rounded(accentSoft, border, 14));
-        art.setContentDescription("Music shortcut");
-        musicDetails.addView(art, new LinearLayout.LayoutParams(dp(72), dp(72)));
-        LinearLayout musicWords = new LinearLayout(this);
-        musicWords.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout details = row();
+        details.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView art = new ImageView(this);
+        art.setImageDrawable(new LineIcon("music", accent, dp(44)));
+        art.setScaleType(ImageView.ScaleType.CENTER);
+        art.setBackground(rounded(accentSoft, accentSoft, 18));
+        details.addView(art, new LinearLayout.LayoutParams(dp(88), dp(88)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView kicker = label("MUSIC", 13, accent, true);
+        kicker.setLetterSpacing(0.12f);
+        words.addView(kicker);
+        words.addView(label("Your music", 25, text, true));
+        words.addView(label("Tap to open", 14, muted, false));
         LinearLayout.LayoutParams wordsLp = new LinearLayout.LayoutParams(0, -2, 1);
-        wordsLp.leftMargin = dp(14);
-        musicDetails.addView(musicWords, wordsLp);
-        music.addView(musicDetails);
-        TextView musicTitle = label("MUSIC", 14, accent, true);
-        musicTitle.setLetterSpacing(0.07f);
-        musicWords.addView(musicTitle);
-        TextView musicName = label("Your music", 23, text, true);
-        LinearLayout.LayoutParams musicTitleLp = new LinearLayout.LayoutParams(-1, -2);
-        musicTitleLp.topMargin = dp(5);
-        musicWords.addView(musicName, musicTitleLp);
-        TextView musicSub = label("Tap to open your music app", 14, muted, false);
-        musicWords.addView(musicSub);
-        TextView play = button("▶  /  Ⅱ", true);
-        play.setContentDescription("Play or pause active music");
-        play.setOnClickListener(v -> toggleMusic());
-        LinearLayout.LayoutParams playLp = new LinearLayout.LayoutParams(dp(128), dp(48));
-        playLp.topMargin = dp(12);
-        music.addView(play, playLp);
+        wordsLp.leftMargin = dp(16);
+        details.addView(words, wordsLp);
+        music.addView(details);
+        music.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+
+        LinearLayout controls = row();
+        addControl(controls, "⏮", "Previous track", false, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        addControl(controls, "▶  /  Ⅱ", "Play or pause active music", true, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        addControl(controls, "⏭", "Next track", false, KeyEvent.KEYCODE_MEDIA_NEXT);
+        music.addView(controls, new LinearLayout.LayoutParams(-1, dp(60)));
 
         LinearLayout shortcuts = row();
-        root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(74)));
-        addShortcut(shortcuts, "Phone", "phone", "Choose your phone app");
-        addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app");
-        addShortcut(shortcuts, "Radio", "radio", "Choose your radio app");
-        addShortcut(shortcuts, "Camera", "camera", "Choose your camera app");
-        addAction(shortcuts, "Car health", v -> showVehicle());
-        addAction(shortcuts, "All apps", v -> showApps());
+        root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(96)));
+        addShortcut(shortcuts, "Phone", "phone", "Choose your phone app", "phone");
+        addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app", "connect");
+        addShortcut(shortcuts, "Radio", "radio", "Choose your radio app", "radio");
+        addShortcut(shortcuts, "Camera", "camera", "Choose your camera app", "camera");
+        addAction(shortcuts, "Car health", "health", v -> showVehicle());
+        addAction(shortcuts, "All apps", "apps", v -> showApps());
     }
 
-    private void addShortcut(LinearLayout container, String title, String key, String pickerTitle) {
-        addAction(container, title, v -> openShortcut(key, pickerTitle));
+    private void addControl(LinearLayout row, String text, String description, boolean main, int key) {
+        TextView t = button(text, main);
+        t.setTextSize(20);
+        t.setContentDescription(description);
+        t.setBackground(rounded(main ? accent : accentSoft, main ? accent : accentSoft, 18));
+        t.setOnClickListener(v -> mediaKey(key));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+        if (row.getChildCount() > 0) lp.leftMargin = dp(10);
+        row.addView(t, lp);
     }
 
-    private void addAction(LinearLayout container, String title, View.OnClickListener click) {
+    private TextView pill(String value, String icon) {
+        TextView t = button(value, false);
+        t.setBackground(surface(22));
+        t.setElevation(dp(1));
+        t.setCompoundDrawables(new LineIcon(icon, accent, dp(20)), null, null, null);
+        t.setCompoundDrawablePadding(dp(6));
+        t.setPadding(dp(14), 0, dp(14), 0);
+        return t;
+    }
+
+    private GradientDrawable surface(int radius) { return rounded(card, border, radius); }
+
+    private void addShortcut(LinearLayout container, String title, String key, String pickerTitle, String icon) {
+        addAction(container, title, icon, v -> openShortcut(key, pickerTitle));
+    }
+
+    private void addAction(LinearLayout container, String title, String icon, View.OnClickListener click) {
         TextView t = button(title, false);
-        t.setTextSize(18);
-        t.setPadding(dp(4), dp(6), dp(4), dp(6));
+        t.setTextSize(17);
+        t.setBackground(surface(20));
+        t.setElevation(dp(2));
+        t.setCompoundDrawables(null, new LineIcon(icon, accent, dp(36)), null, null);
+        t.setCompoundDrawablePadding(dp(6));
+        t.setPadding(dp(4), dp(14), dp(4), dp(10));
         t.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-        if (container.getChildCount() > 0) lp.leftMargin = dp(8);
+        if (container.getChildCount() > 0) lp.leftMargin = dp(10);
         container.addView(t, lp);
     }
 
-    private void toggleMusic() {
+    private void mediaKey(int key) {
         AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         if (audio == null) { toast("Music controls are unavailable on this screen."); return; }
-        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
     }
 
     private void chooseTheme() {
@@ -523,7 +551,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private static final class AppEntry {
         final String label;
         final ComponentName component;
-        AppEntry(String label, ComponentName component) { this.label = label; this.component = component; }
+        final ResolveInfo info;
+        android.graphics.drawable.Drawable icon;
+        AppEntry(String label, ComponentName component, ResolveInfo info) {
+            this.label = label; this.component = component; this.info = info;
+        }
     }
 
     private List<AppEntry> apps() {
@@ -535,30 +567,87 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (r.activityInfo == null || getPackageName().equals(r.activityInfo.packageName)) continue;
             CharSequence name = r.loadLabel(getPackageManager());
             if (name == null) continue;
-            entries.add(new AppEntry(name.toString(), new ComponentName(r.activityInfo.packageName, r.activityInfo.name)));
+            entries.add(new AppEntry(name.toString(), new ComponentName(r.activityInfo.packageName, r.activityInfo.name), r));
         }
         Collections.sort(entries, Comparator.comparing(a -> a.label.toLowerCase(Locale.US)));
         return entries;
     }
 
     private void pickApp(String title, String key, boolean openImmediately) {
-        List<AppEntry> entries = apps();
+        appsTitle = title;
+        appsKey = key;
+        appsOpen = openImmediately;
+        appsFromSettings = showingSettings;
+        showAppGrid();
+    }
+
+    private void closeApps() {
+        showingApps = false;
+        if (appsFromSettings) showSettings(); else showHome();
+    }
+
+    private void showAppGrid() {
+        final List<AppEntry> entries = apps();
         if (entries.isEmpty()) {
-            message(title, "No selectable apps were found. Your stereo may hide its built-in apps from Android.");
+            message(appsTitle, "No selectable apps were found. Your stereo may hide its built-in apps from Android.");
             return;
         }
-        String[] labels = new String[entries.size()];
-        for (int i = 0; i < entries.size(); i++) labels[i] = entries.get(i).label;
-        new AlertDialog.Builder(this).setTitle(title).setItems(labels, (d, which) -> {
-            AppEntry app = entries.get(which);
-            if (key != null) {
-                prefs.edit().putString("shortcut_" + key, app.component.flattenToString())
-                        .putString("shortcut_label_" + key, app.label).apply();
+        showingApps = true;
+        showingSettings = appsFromSettings;
+        chooseColors(isDay());
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(10), dp(16), 0);
+        root.setBackgroundColor(bg);
+        LinearLayout header = row();
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(label(appsTitle, 24, text, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        TextView back = pill(appsFromSettings ? "Back" : "Home", "apps");
+        back.setOnClickListener(v -> closeApps());
+        header.addView(back, new LinearLayout.LayoutParams(dp(120), dp(44)));
+        root.addView(header);
+
+        GridView grid = new GridView(this);
+        grid.setNumColumns(6);
+        grid.setHorizontalSpacing(dp(12));
+        grid.setVerticalSpacing(dp(12));
+        grid.setPadding(0, dp(12), 0, dp(12));
+        grid.setClipToPadding(false);
+        grid.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return entries.size(); }
+            @Override public Object getItem(int i) { return entries.get(i).label; }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View old, ViewGroup parent) {
+                TextView cell = old instanceof TextView ? (TextView) old : button("", false);
+                AppEntry app = entries.get(i);
+                if (app.icon == null) {
+                    app.icon = app.info.loadIcon(getPackageManager());
+                    if (app.icon != null) app.icon.setBounds(0, 0, dp(64), dp(64));
+                }
+                cell.setText(app.label);
+                cell.setTextSize(15);
+                cell.setClickable(false);
+                cell.setBackground(surface(20));
+                cell.setCompoundDrawables(null, app.icon, null, null);
+                cell.setCompoundDrawablePadding(dp(8));
+                cell.setPadding(dp(4), dp(18), dp(4), dp(12));
+                cell.setLayoutParams(new AbsListView.LayoutParams(-1, dp(136)));
+                return cell;
             }
-            if (openImmediately) launch(app.component);
-            else if (showingSettings) showSettings();
-            else launch(app.component);
-        }).setNegativeButton("Cancel", null).show();
+        });
+        grid.setOnItemClickListener((parent, view, which, id) -> chooseApp(entries.get(which)));
+        root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(root);
+    }
+
+    private void chooseApp(AppEntry app) {
+        if (appsKey != null) {
+            prefs.edit().putString("shortcut_" + appsKey, app.component.flattenToString())
+                    .putString("shortcut_label_" + appsKey, app.label).apply();
+        }
+        boolean launchNow = appsOpen || !appsFromSettings;
+        closeApps();
+        if (launchNow) launch(app.component);
     }
 
     private String chosenName(String key) {

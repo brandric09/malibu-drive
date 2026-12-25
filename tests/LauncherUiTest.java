@@ -58,7 +58,7 @@ public class LauncherUiTest {
 
     @Test public void homeContainsRealShortcutsAndSettings() {
         assertNotNull(find("MALIBU DRIVE"));
-        assertNotNull(find("NAVIGATE  ›"));
+        assertNotNull(find("Navigate  ›"));
         assertNotNull(find("Car Connect"));
         assertNotNull(find("Radio"));
         assertNotNull(find("Camera"));
@@ -77,7 +77,7 @@ public class LauncherUiTest {
         assertEquals("night", activity.getSharedPreferences("malibu_drive", Context.MODE_PRIVATE).getString("theme_mode", ""));
         assertNotNull(find("Night brightness"));
         find("‹  Home").performClick();
-        assertNotNull(find("☾  Night"));
+        assertNotNull(find("Night"));
         assertNotNull(find("Camera"));
         assertEquals(Color.parseColor("#0C171B"),
                 ((ColorDrawable) ((ViewGroup) activity.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0).getBackground()).getColor());
