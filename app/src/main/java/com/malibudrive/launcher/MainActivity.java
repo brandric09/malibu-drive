@@ -121,11 +121,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
         handler.post(clockTick);
         autoCheckCar();
         watchMusic();
+        MediaAccess.onAlert = this::showAlert;
+        showAlert();
     }
 
     @Override protected void onPause() {
         resumed = false;
         stopWatchingMusic();
+        MediaAccess.onAlert = null;
         handler.removeCallbacks(clockTick);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         if (obdReader != null) { obdReader.cancel(); obdReader = null; }
@@ -184,14 +187,29 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
+    /** Middle of the US: within about half an hour for Central time, with no location permission. */
+    private static final double LATITUDE = 37, LONGITUDE = -95;
+
     private boolean isDay() {
         String mode = prefs.getString("theme_mode", "auto");
         if ("day".equals(mode)) return true;
         if ("night".equals(mode)) return false;
         if ("sensor".equals(mode) && lightSensor != null && hasSensorValue) return sensorDay;
+        if (System.currentTimeMillis() < prefs.getLong("override_until", 0))
+            return prefs.getBoolean("override_day", true);
+        int[] sun = sunToday();
+        return ThemeSchedule.isDay(minuteNow(), sun[0], sun[1]);
+    }
+
+    private int minuteNow() {
         java.util.Calendar c = java.util.Calendar.getInstance();
-        int now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
-        return ThemeSchedule.isDay(now, prefs.getInt("day_start", 420), prefs.getInt("night_start", 1140));
+        return c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE);
+    }
+
+    private int[] sunToday() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int offset = c.getTimeZone().getOffset(c.getTimeInMillis()) / 60000;
+        return ThemeSchedule.sun(c.get(java.util.Calendar.DAY_OF_YEAR), LATITUDE, LONGITUDE, offset);
     }
 
     private void maybeUpdateTheme() {
@@ -336,9 +354,58 @@ public final class MainActivity extends Activity implements SensorEventListener 
         addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app", "connect");
         addShortcut(shortcuts, "Radio", "radio", "Choose your radio app", "radio");
         addShortcut(shortcuts, "Camera", "camera", "Choose your camera app", "camera");
-        addAction(shortcuts, "Car health", "health", v -> showVehicle());
+        addAction(shortcuts, "Car health", "health", v -> openCarHealth());
         addAction(shortcuts, "All apps", "apps", v -> showApps());
         showSong();
+        showAlert();
+    }
+
+    private void openCarHealth() {
+        for (AppEntry app : apps())
+            if (MediaAccess.isCarApp(app.component.getPackageName())) { launch(app.component); return; }
+        showVehicle();
+    }
+
+    /** A card that slides down over the home screen when the car app reports something. */
+    private void showAlert() {
+        if (showingSettings || showingApps) return;
+        View old = findViewById(android.R.id.content).findViewWithTag("alert");
+        if (old != null) ((ViewGroup) old.getParent()).removeView(old);
+        if (MediaAccess.alertTitle == null) return;
+        LinearLayout banner = row();
+        banner.setTag("alert");
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setPadding(dp(16), dp(12), dp(12), dp(12));
+        int solid = Color.parseColor(isDay() ? "#FFFFFF" : "#242A38");
+        banner.setBackground(rounded(solid, Color.parseColor("#CC3B55"), 30));
+        banner.setElevation(dp(12));
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(badge("health"));
+        banner.addView(icon, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(14), 0, dp(10), 0);
+        words.addView(label(MediaAccess.alertTitle, 20, text, true));
+        words.addView(label(MediaAccess.alertText, 15, muted, false));
+        banner.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView view = button("View", true);
+        view.setOnClickListener(v -> { dismissAlert(banner); openCarHealth(); });
+        banner.addView(view, new LinearLayout.LayoutParams(dp(100), dp(52)));
+        TextView close = button("Close", false);
+        close.setOnClickListener(v -> dismissAlert(banner));
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(100), dp(52));
+        closeLp.leftMargin = dp(8);
+        banner.addView(close, closeLp);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        lp.setMargins(dp(40), dp(10), dp(40), 0);
+        addContentView(banner, lp);
+        banner.setTranslationY(-dp(120));
+        banner.animate().translationY(0).setDuration(220).start();
+    }
+
+    private void dismissAlert(View banner) {
+        MediaAccess.alertTitle = null;
+        ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
     private ComponentName mediaAccess() { return new ComponentName(this, MediaAccess.class); }
@@ -482,7 +549,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     /** One tap, visible result. Automatic mode is chosen again in Settings. */
     private void flipDayNight() {
-        prefs.edit().putString("theme_mode", isDay() ? "night" : "day").apply();
+        int[] sun = sunToday();
+        int now = minuteNow();
+        int next = Math.min(Math.floorMod(sun[0] - now - 1, 1440), Math.floorMod(sun[1] - now - 1, 1440)) + 1;
+        prefs.edit().putBoolean("override_day", !isDay()).putString("theme_mode", "auto")
+                .putLong("override_until", System.currentTimeMillis() + next * 60000L).apply();
         showHome();
     }
 
@@ -526,10 +597,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
             section(page, "DISPLAY");
             setting(page, "Day and night mode", modeDescription(), v -> chooseThemeFromSettings());
-            int dayStart = prefs.getInt("day_start", 420);
-            int nightStart = prefs.getInt("night_start", 1140);
-            setting(page, "Day starts", formatTime(dayStart), v -> chooseTime("day_start", dayStart));
-            setting(page, "Night starts", formatTime(nightStart), v -> chooseTime("night_start", nightStart));
             setting(page, "Accent color", accentName(), v -> chooseAccent());
             boolean control = prefs.getBoolean("brightness_control", true);
             setting(page, "Launcher brightness", control ? "Controlled here · tap to use system setting" : "System setting · tap to control here",
@@ -553,8 +620,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
             page.addView(note("Android phones use Car Connect on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
-            section(page, "MUSIC");
-            setting(page, "Show song names", "Turn on Malibu Drive in the list that opens", v -> openSongAccess());
+            section(page, "MUSIC AND CAR ALERTS");
+            setting(page, "Show song names and car alerts", "Turn on Malibu Drive in the list that opens", v -> openSongAccess());
             section(page, "OFFLINE MAPS");
             page.addView(note("In Google Maps, tap your picture, then Offline maps, and download your area while online."));
         } else {
@@ -582,12 +649,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void chooseThemeFromSettings() {
-        final List<String> labels = new ArrayList<>(java.util.Arrays.asList("Automatic by time", "Day", "Night"));
+        final List<String> labels = new ArrayList<>(java.util.Arrays.asList("Automatic (sunset)", "Always day", "Always night"));
         final List<String> values = new ArrayList<>(java.util.Arrays.asList("auto", "day", "night"));
         if (lightSensor != null) { labels.add("Automatic with light sensor"); values.add("sensor"); }
         new AlertDialog.Builder(this).setTitle("Day and night")
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    prefs.edit().putString("theme_mode", values.get(which)).apply();
+                    prefs.edit().putString("theme_mode", values.get(which)).remove("override_until").apply();
                     hasSensorValue = false;
                     registerLightSensor();
                     showSettings();
@@ -596,25 +663,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private String modeDescription() {
         switch (prefs.getString("theme_mode", "auto")) {
-            case "day": return "Day";
-            case "night": return "Night";
-            case "sensor": return lightSensor == null ? "Light sensor unavailable · using schedule" : "Automatic with light sensor";
-            default: return "Automatic by time";
+            case "day": return "Always day";
+            case "night": return "Always night";
+            case "sensor": return lightSensor == null ? "Automatic (sunset)" : "Automatic with light sensor";
+            default: return "Automatic: dark at sunset, light at sunrise";
         }
-    }
-
-    private void chooseTime(String key, int minutes) {
-        new TimePickerDialog(this, (view, hour, minute) -> {
-            prefs.edit().putInt(key, hour * 60 + minute).apply();
-            int a = prefs.getInt("day_start", 420), b = prefs.getInt("night_start", 1140);
-            if (a == b) toast("Day and night times match, so day mode is used.");
-            showSettings();
-        }, minutes / 60, minutes % 60, false).show();
-    }
-
-    private String formatTime(int minutes) {
-        int h = minutes / 60, m = minutes % 60;
-        return String.format(Locale.US, "%d:%02d %s", (h + 11) % 12 + 1, m, h < 12 ? "AM" : "PM");
     }
 
     private String accentName() {
@@ -827,7 +880,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void showVehicle() {
         new AlertDialog.Builder(this).setTitle("Car health")
-                .setMessage("While parked, turn the ignition on and read stored engine and emissions codes with a paired Bluetooth OBD-II adapter, or open a diagnostic app you already have.\n\nThis is not a full vehicle inspection. The launcher does not clear codes.")
+                .setMessage("While parked, turn the ignition on and read stored engine and emissions codes with a paired Bluetooth OBD-II adapter, or open a diagnostic app you already have.\n\nUsing a ZUS adapter? Install the ZUS app and this button opens it.\n\nThis is not a full vehicle inspection. The launcher does not clear codes.")
                 .setPositiveButton("Read engine codes", (d, w) -> readCodes())
                 .setNeutralButton("Open diagnostic app", (d, w) -> openShortcut("diagnostics", "Choose your diagnostic app"))
                 .setNegativeButton("Close", null).show();

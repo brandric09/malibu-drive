@@ -164,6 +164,21 @@ public class LauncherUiTest {
                 Shadows.shadowOf(activity).getNextStartedActivity().getAction());
     }
 
+    @Test public void carHealthOpensZusWhenInstalled() {
+        install("ZUS", "us.nonda.zus");
+        tap("Car health");
+        assertEquals("us.nonda.zus", startedPackage());
+    }
+
+    @Test public void carAlertBannerShowsAndCloses() {
+        MediaAccess.alertTitle = "Check engine";
+        MediaAccess.alertText = "Test alert";
+        tap(find("Day") != null ? "Day" : "Night");
+        assertNotNull(find("Check engine"));
+        tap("Close");
+        assertEquals(null, MediaAccess.alertTitle);
+    }
+
     @Test public void radioOpensInOneTap() {
         install("Radio", "example.radio");
         tap("Radio");

@@ -37,7 +37,7 @@
         </activity>
         <service
             android:name=".MediaAccess"
-            android:label="Malibu Drive song names"
+            android:label="Malibu Drive songs and car alerts"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

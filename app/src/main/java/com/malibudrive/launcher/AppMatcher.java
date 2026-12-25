@@ -18,7 +18,7 @@ public final class AppMatcher {
             case "android_auto": wanted = new String[]{"zlink5", "zlink", "z-link", "open headunit", "headunit revived"}; break;
             case "carplay": wanted = new String[]{"zlink5", "zlink", "z-link", "carplay", "autokit", "tlink"}; break;
             case "camera": wanted = new String[]{"reverse camera", "backup camera", "camera"}; break;
-            case "diagnostics": wanted = new String[]{"torque lite", "torque pro", "car scanner", "obd"}; break;
+            case "diagnostics": wanted = new String[]{"zus", "torque lite", "torque pro", "car scanner", "obd"}; break;
             default: return -1;
         }
         // Names are tried in order of preference; only a whole-name match counts.

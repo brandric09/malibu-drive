@@ -28,6 +28,9 @@ public class LogicTests {
             throw new AssertionError("CarPlay stays on ZLink");
         if (AppMatcher.pick("android_auto", java.util.Arrays.asList("Open Headunit")) != 0)
             throw new AssertionError("Open Headunit is the fallback");
+        int[] winter = ThemeSchedule.sun(359, 37, -95, -360);
+        if (winter[0] < 440 || winter[0] > 470 || winter[1] < 1015 || winter[1] > 1045)
+            throw new AssertionError("Christmas sun times: " + winter[0] + " " + winter[1]);
         java.util.List<String> apps = java.util.Arrays.asList("Camera", "Radio", "Spotify", "Phone", "ZLink", "Maps Go");
         check(AppMatcher.pick("music", apps) == 2, "preferred music app");
         check(AppMatcher.pick("phone", apps) == 3, "phone app");
