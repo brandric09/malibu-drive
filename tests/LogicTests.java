@@ -26,8 +26,8 @@ public class LogicTests {
             throw new AssertionError("Open Headunit should win for Car Connect");
         if (AppMatcher.pick("carplay", java.util.Arrays.asList("Open Headunit", "ZLink")) != 1)
             throw new AssertionError("CarPlay stays on ZLink");
-        if (AppMatcher.pick("android_auto", java.util.Arrays.asList("ZLink")) != 0)
-            throw new AssertionError("ZLink is the fallback");
+        if (AppMatcher.pick("android_auto", java.util.Arrays.asList("ZLink")) != -1)
+            throw new AssertionError("Android button never opens ZLink");
         int[] winter = ThemeSchedule.sun(359, 37, -95, -360);
         if (winter[0] < 440 || winter[0] > 470 || winter[1] < 1015 || winter[1] > 1045)
             throw new AssertionError("Christmas sun times: " + winter[0] + " " + winter[1]);

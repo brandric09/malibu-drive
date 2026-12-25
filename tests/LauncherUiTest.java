@@ -150,6 +150,12 @@ public class LauncherUiTest {
         assertEquals("example.zlink", startedPackage());
     }
 
+    @Test public void androidNeverOpensZlink() {
+        install("ZLink", "example.zlink");
+        tap("Android");
+        assertEquals(Intent.ACTION_VIEW, Shadows.shadowOf(activity).getNextStartedActivity().getAction());
+    }
+
     @Test public void carConnectWithoutEitherOpensDownloadPage() {
         tap("Android");
         Intent i = Shadows.shadowOf(activity).getNextStartedActivity();
