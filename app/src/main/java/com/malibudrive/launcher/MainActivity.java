@@ -122,6 +122,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         autoCheckCar();
         watchMusic();
         MediaAccess.onAlert = this::showAlert;
+        MediaAccess.onNav = this::showRoute;
+        showRoute();
         showAlert();
     }
 
@@ -129,6 +131,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         resumed = false;
         stopWatchingMusic();
         MediaAccess.onAlert = null;
+        MediaAccess.onNav = null;
         handler.removeCallbacks(clockTick);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         if (obdReader != null) { obdReader.cancel(); obdReader = null; }
@@ -294,8 +297,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navLabel.setPadding(dp(20), dp(10), dp(20), dp(10));
         navLabel.setBackground(rounded(accent, accent, 30));
         int onAccent = day ? Color.WHITE : Color.parseColor("#0B1A30");
-        navLabel.addView(label("Navigate  ›", 24, onAccent, true));
-        navLabel.addView(label("Open your maps app", 14, onAccent, false));
+        navTitle = label("", 24, onAccent, true);
+        navText = label("", 14, onAccent, false);
+        navLabel.addView(navTitle);
+        navLabel.addView(navText);
+        showRoute();
         FrameLayout.LayoutParams navTextLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         navTextLp.setMargins(dp(14), 0, 0, dp(14));
         navigation.addView(navLabel, navTextLp);
@@ -358,6 +364,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
         addAction(shortcuts, "All apps", "apps", v -> showApps());
         showSong();
         showAlert();
+    }
+
+    private TextView navTitle, navText;
+
+    private void showRoute() {
+        if (navTitle == null) return;
+        boolean routing = MediaAccess.navTitle != null;
+        navTitle.setText(routing ? MediaAccess.navTitle : "Navigate  ›");
+        navText.setText(routing ? MediaAccess.navText : "Open your maps app");
     }
 
     private void openCarHealth() {
@@ -621,7 +636,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
             page.addView(note("Android phones use Car Connect on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
             section(page, "MUSIC AND CAR ALERTS");
-            setting(page, "Show song names and car alerts", "Turn on Malibu Drive in the list that opens", v -> openSongAccess());
+            setting(page, "Show songs, directions and car alerts", "Turn on Malibu Drive in the list that opens", v -> openSongAccess());
             section(page, "OFFLINE MAPS");
             page.addView(note("In Google Maps, tap your picture, then Offline maps, and download your area while online."));
         } else {

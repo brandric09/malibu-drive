@@ -170,6 +170,15 @@ public class LauncherUiTest {
         assertEquals("us.nonda.zus", startedPackage());
     }
 
+    @Test public void homeShowsTheCurrentRoute() {
+        MediaAccess.navTitle = "200 ft · Turn right";
+        MediaAccess.navText = "Arrive 5:30 PM";
+        tap(find("Day") != null ? "Day" : "Night");
+        assertNotNull(find("200 ft · Turn right"));
+        assertNotNull(find("Arrive 5:30 PM"));
+        MediaAccess.navTitle = MediaAccess.navText = null;
+    }
+
     @Test public void carAlertBannerShowsAndCloses() {
         MediaAccess.alertTitle = "Check engine";
         MediaAccess.alertText = "Test alert";
