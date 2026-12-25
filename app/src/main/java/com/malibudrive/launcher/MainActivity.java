@@ -487,6 +487,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         page.addView(tabs);
 
         if (settingsTab == 0) {
+            section(page, "SYSTEM");
+            setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
             section(page, "DISPLAY");
             setting(page, "Day and night mode", modeDescription(), v -> chooseThemeFromSettings());
             int dayStart = prefs.getInt("day_start", 420);
@@ -528,6 +530,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
             setting(page, "Android home-app settings", "Choose your original home app there", v -> openHomeSettings());
             page.addView(note("The backup camera is controlled by your stereo, not by this launcher. Test it while parked before making this your default home screen."));
         }
+    }
+
+    private void openAndroidSettings() {
+        try { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+        catch (ActivityNotFoundException | SecurityException e) { toast("This screen does not let apps open Android settings."); }
     }
 
     private void openBluetoothSettings() {
@@ -681,6 +688,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         TextView back = pill(appsFromSettings ? "Back" : "Home", "apps");
         back.setOnClickListener(v -> closeApps());
         header.addView(back, new LinearLayout.LayoutParams(dp(120), dp(44)));
+        if (appsKey == null && !appsFromSettings) {
+            TextView system = pill("Android settings", "gear");
+            system.setOnClickListener(v -> openAndroidSettings());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(190), dp(44));
+            lp.rightMargin = dp(10);
+            header.addView(system, 1, lp);
+        }
         root.addView(header);
 
         GridView grid = new GridView(this);
@@ -743,8 +757,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 pickApp(title, key, false); return;
             }
             AppEntry found = entries.get(match);
-            // Car Connect is matched again on each tap, so Open Headunit is used
-            // even if it is installed after ZLink was first picked.
+            // Car Connect is matched again on each tap and only saved when chosen in Settings.
             SharedPreferences.Editor edit = prefs.edit().putString("shortcut_label_" + key, found.label);
             if (!key.equals("android_auto"))
                 edit.putString("shortcut_" + key, found.component.flattenToString());

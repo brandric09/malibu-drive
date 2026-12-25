@@ -44,7 +44,7 @@ start(); print("HOME", focus(), texts()); shot("home")
 start(); tap("All apps"); shot("apps")
 for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"], ["Phone"], ["Car Connect"], ["Radio"], ["Camera"],
              ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
-             ["Settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
+             ["Settings"], ["All apps", "Android settings"], ["Settings", "Android settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
              ["Settings", "Phone & maps", "Apple CarPlay"], ["Settings", "Car"], ["Settings", "Car", "Android home-app settings"],
              ["Settings", "Day and night mode"]]:
     start()

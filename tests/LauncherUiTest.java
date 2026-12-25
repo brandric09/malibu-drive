@@ -126,19 +126,33 @@ public class LauncherUiTest {
         return i.getComponent().getPackageName();
     }
 
-    @Test public void carConnectOpensOpenHeadunitNotZlink() {
-        install("ZLink", "example.zlink");
+    @Test public void carConnectOpensZlinkFirst() {
         install("Open Headunit", "example.headunit");
+        install("ZLink", "example.zlink");
         tap("Car Connect");
-        assertEquals("example.headunit", startedPackage());
+        assertEquals("example.zlink", startedPackage());
     }
 
-    @Test public void carConnectWithoutOpenHeadunitOpensDownloadPage() {
-        install("ZLink", "example.zlink");
+    @Test public void carConnectWithoutEitherOpensDownloadPage() {
         tap("Car Connect");
         Intent i = Shadows.shadowOf(activity).getNextStartedActivity();
         assertEquals(Intent.ACTION_VIEW, i.getAction());
         assertTrue(i.getDataString().endsWith("/open-headunit/releases"));
+    }
+
+    @Test public void androidSettingsOpensFromSettingsScreen() {
+        tap("Settings");
+        tap("Android settings");
+        assertEquals(android.provider.Settings.ACTION_SETTINGS,
+                Shadows.shadowOf(activity).getNextStartedActivity().getAction());
+    }
+
+    @Test public void androidSettingsOpensFromAllApps() {
+        install("Radio", "example.radio");
+        tap("All apps");
+        tap("Android settings");
+        assertEquals(android.provider.Settings.ACTION_SETTINGS,
+                Shadows.shadowOf(activity).getNextStartedActivity().getAction());
     }
 
     @Test public void radioOpensInOneTap() {
