@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Check the launcher's safety-relevant package declarations."""
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+tree = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
+manifest = tree.getroot()
+permissions = {
+    e.get(ANDROID + "name") for e in manifest.findall("uses-permission")
+}
+forbidden = {
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.WRITE_SETTINGS",
+    "android.permission.CAMERA",
+    "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.INTERNET",
+}
+assert not permissions.intersection(forbidden), permissions.intersection(forbidden)
+application = manifest.find("application")
+assert application is not None
+assert not application.findall("service")
+assert not application.findall("receiver")
+activity = application.find("activity")
+assert activity is not None
+intent_filters = activity.findall("intent-filter")
+categories = {
+    category.get(ANDROID + "name")
+    for intent_filter in intent_filters
+    for category in intent_filter.findall("category")
+}
+assert "android.intent.category.HOME" in categories
+assert "android.intent.category.LAUNCHER" in categories
+print("PASS: ordinary home app; no overlay, camera, boot, internet, or system-settings permissions")

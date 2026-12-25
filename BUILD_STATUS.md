@@ -1,0 +1,120 @@
+# Build status and handoff
+
+Goal: a usable, lightweight personal Android head-unit launcher with accessible
+day/night controls, app shortcuts, optional car diagnostics, and no disruption
+to the existing reverse camera or phone connections.
+
+Known baseline: 2014 Chevrolet Malibu, aftermarket head unit reporting model
+D02022HA16, Android 11, 2 GB RAM, 32 GB storage, 1024 × 600; reverse camera and
+an iPhone connection currently work. The exact vendor firmware, phone-link app,
+USB adapter, and camera/vehicle interface are not identified.
+
+Protected: original home app, reverse-camera takeover, CarPlay, steering-wheel
+controls, current settings, and the user's existing vehicle data.
+
+Completed: native Android source, a separately signed test APK, configurable
+shortcuts, theme scheduling/light-sensor fallback, foreground-window brightness
+controls, and an optional standard OBD-II code reader. The app does not clear
+vehicle codes or change firmware.
+
+Verification: Java logic checks cover schedule boundaries, CAN mode-03 parser
+responses and uncertain/error cases. Manifest checks cover safety-relevant
+permissions. Six Android 11 Robolectric tests exercised home controls, night
+mode selection, readable button labels in day and night at 1024 × 600, the
+car-health prompt, remembering and opening a selected phone-link app, and
+release of app-window brightness when leaving the launcher. Android packaging,
+APK signing, and zip alignment were checked using Google's Android build tools.
+The APK has not been exercised on the user's stereo, camera, phones, or a real
+OBD adapter.
+
+Failed attempts: the x86 Android emulator could not run because the workspace
+does not expose KVM; an ARM system image was rejected on the x86 host. The
+Android simulation dependencies initially could not be fetched by Maven due
+to the workspace proxy trust store; fetching them through the system's trusted
+network route allowed the Robolectric tests to pass. A blank centered-button
+label in the Android 11 simulation was reproduced, fixed, and covered by a
+rendering regression check. These results do not establish behavior on the
+user's stereo.
+
+Pending: validate the actual home screen, performance, day/night switching,
+brightness behavior, reverse-camera priority, existing iPhone connection,
+phone-link app, and OBD behavior on the intended hardware. Direct Android Auto
+without the existing adapter and Android Auto's automatic dark theme require
+identifying the installed projection software/adapter. A brighter physical
+backlight and a newer OS depend on the hardware and vendor firmware.
+
+Approval/production state: no installation, default-home change, restart,
+firmware change, or deployment has been performed. Any change on the car should
+first be tested while parked and the original launcher retained.
+
+Checkpoint: no pre-existing external engineering record for this launcher was
+found; this status is included with the source, and is not claimed to be an
+update to an existing record.
+
+Next action: let the owner explore the interactive phone preview and collect
+feedback; retain the existing launcher and request approval before any car test.
+
+## Interactive phone preview — 2026-12-25
+
+Created Malibu_Drive_Interactive_Preview.html in Library, version 0, based on the
+existing 0.1-test launcher. The preview includes example app choices, day/night
+and brightness settings, shortcuts, and explicitly simulated car-health results.
+It does not connect to a car or change the APK.
+
+Checks: JavaScript syntax and DOM interaction tests passed for theme, color,
+time, brightness, shortcuts, app drawer, and sample diagnostics. A real mobile
+browser render remains unverified because the available Chromium binary was
+missing and browser downloads were blocked. No device was changed.
+
+Native APK SHA-256: c7432324386796e1842a90dff3c9b5ae79a1c22ee74e0cd7c3c0ba2e406c57fa.
+
+## Preview visual update — 2026-12-25 (after takeover)
+
+Baseline: Source.zip SHA-256 0d6874cea9592b86d264baa821e3a2e2db9508f1971bdc1d610c6200d3bee22d (matched).
+Changed: Malibu_Drive_Interactive_Preview.html only (stronger contrast, larger targets, icons,
+press feedback, exact 1024x600 car-screen view plus phone layout, settings keeps scroll position).
+Native Java, manifest and APK are unchanged and do NOT yet have this look.
+Tests: test.sh logic and manifest checks passed. Preview clicked through in headless Chrome at
+1060x700 and 390x844: shortcuts, settings, themes, accents, times, brightness, app drawer, sample
+diagnostics, saved settings after reload; no page errors. Not tested on a real phone or the car.
+Blocker: no Android SDK in this workspace (network blocked), so no APK build or Robolectric run.
+Next: owner reviews preview; allow dl.google.com; port the look to MainActivity, load the app list
+off the UI thread, run tests, build a test APK. Installing on the car still needs owner approval.
+
+## One-tap open — 2026-12-25
+Owner feedback: tapping a tile showed a list; wants it to just open.
+Preview: every tile and app-drawer entry opens a demo screen directly; lists remain only in Settings.
+Native: new AppMatcher (whole-name match) picks the app on first tap, list only if none matches.
+AppMatcher tests passed. MainActivity wiring is NOT compiled or tested (no Android SDK).
+
+## Settings, car check, phone notes — 2026-12-25
+Preview: Settings in four tabs; example engine warning popup (labeled demo); phone/offline-map notes.
+Native (NOT compiled or tested): quiet car-code check on launcher open using the last adapter read,
+popup only when codes are found; on/off setting. Native settings layout not yet restyled.
+Not possible from the launcher: ZLink wireless Android Auto (radio firmware/hardware), Bluetooth
+contact sync/removal (radio system), downloading Google Maps offline areas (done inside Maps).
+Open: ZLink version and phone Android version unknown; keep the USB device.
+
+## ZLink tiles — 2026-12-25
+Android Auto and iPhone tiles prefer the radio's own ZLink (AppMatcher; wiring not compiled). ZLink is not bundled: it is vendor firmware software.
+Preview now opens in phone layout on narrow screens.
+
+## One phone-link tile — 2026-12-25
+Android Auto and iPhone tiles merged into "Car Connect". Preview tested; native and Robolectric test edits not compiled.
+
+## Sunlight contrast — 2026-12-25
+Day theme now white with black text and dark borders (preview tested; native colors not compiled). Backlight already at maximum; an app cannot exceed it.
+
+## Open Headunit for Car Connect
+Car Connect prefers Open Headunit (separate app, not bundled), then ZLink. Auto pick is not saved for this tile. Logic tests only; not compiled for Android or tried on the radio.
+
+Car Connect now opens only Open Headunit (never ZLink); shows an install message if missing. Not compiled for Android.
+
+If Open Headunit is missing, Car Connect opens its releases page. Not bundled. Not compiled for Android.
+
+## Checkpoint 2026-12-25: standalone infotainment request
+ACCEPTANCE: new main interface (nav, media, Bluetooth, radio, Android Auto, CarPlay, camera, settings, apps) on D02022HA16; installable APK; hardware compatibility verified on the unit; preview.
+STATE: preview updated; source not compiled for Android (no SDK here, dl.google.com blocked). Nothing installed on the car.
+VENDOR-DEPENDENT (assumed until inspected on unit): FM/AM tuner, Bluetooth calls, reverse camera, steering wheel keys, audio DSP, CAN, CarPlay (ZLink).
+PREPARED: .github/workflows/build-apk.yml (not yet run). CI makes a throwaway test signing key per build, so a newer test APK needs the old one uninstalled.
+APPROVALS: none for car changes. NEXT: owner creates empty private GitHub repo "malibu-drive"; push source; get APK from Actions.
