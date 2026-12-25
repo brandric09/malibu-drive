@@ -133,3 +133,4 @@ NOT VERIFIED: APK never run on a device; nothing checked on the head unit (radio
 NOT BUILT: own FM/AM tuner, call screen, camera view (need vendor interfaces, unconfirmed); live map tile (needs owner's Maps key).
 APPROVALS: none for car changes.
 NEXT: owner downloads latest APK from Actions and installs on phone, later on radio.
+UPDATE: run 51846447235 (commit aa5f316a) = success, latest APK. Earlier run 51846140150 failed only on a Maven 429 download limit.
