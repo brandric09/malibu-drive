@@ -75,8 +75,9 @@ if "fakecar" not in focus(): fails.append("Car health should open the car app: "
 adb("shell", "cmd", "package", "set-home-activity", PKG + "/.MainActivity")
 start(); adb("shell", "input", "keyevent", "BACK"); time.sleep(2); want("Malibu Drive", "Back at home")
 tap("Settings"); adb("shell", "input", "keyevent", "HOME"); time.sleep(2); want("All apps", "Home from Settings")
-tap("Day"); tap("Settings"); shot("settings"); tap("Night brightness"); shot("popup")
+tap("Day"); tap("Settings"); shot("settings"); tap("Accent color"); shot("popup"); want("Choose an accent color", "pop-up opens")
 adb("shell", "input", "keyevent", "HOME"); time.sleep(2); want("All apps", "Home closes a pop-up")
+if "Choose an accent color" in texts(): fails.append("pop-up stayed open after Home")
 # The radio may use a bigger display or text size than the test screen.
 main = ["Phone", "Android Auto", "iPhone", "Radio", "Camera", "Car health", "All apps", "Settings"]
 for density, scale in (("213", "1.0"), ("240", "1.0"), ("160", "1.3")):

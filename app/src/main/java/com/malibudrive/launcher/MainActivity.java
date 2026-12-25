@@ -103,6 +103,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
     };
 
+    /** Same layout on every display and text size setting: always 1024 units across. */
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        android.util.DisplayMetrics screen = base.getResources().getDisplayMetrics();
+        android.content.res.Configuration fit = new android.content.res.Configuration();
+        fit.densityDpi = Math.max(120, Math.max(screen.widthPixels, screen.heightPixels) * 160 / 1024);
+        fit.fontScale = 1f;
+        applyOverrideConfiguration(fit);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -378,6 +388,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
             line.setEllipsize(TextUtils.TruncateAt.END);
             words.addView(line);
         }
+        // Room for a long song name.
+        songTitle.setSingleLine(false);
+        songTitle.setMaxLines(3);
         LinearLayout.LayoutParams wordsLp = new LinearLayout.LayoutParams(0, -2, 1);
         wordsLp.leftMargin = dp(12);
         details.addView(words, wordsLp);
@@ -665,7 +678,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         TextView back = button("‹  Home", false);
         back.setOnClickListener(v -> showHome());
         head.addView(back, new LinearLayout.LayoutParams(dp(112), dp(44)));
-        page.addView(head);
+        LinearLayout.LayoutParams headLp = new LinearLayout.LayoutParams(-1, -2);
+        headLp.bottomMargin = dp(8);
+        page.addView(head, headLp);
         LinearLayout tabs = row();
         String[] names = {"Screen", "Apps", "Phone & maps", "Car"};
         for (int n = 0; n < names.length; n++) {
