@@ -18,7 +18,9 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -201,17 +203,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void chooseColors(boolean day) {
-        bg = Color.parseColor(day ? "#E9EFED" : "#0C171B");
-        card = Color.parseColor(day ? "#FFFFFF" : "#19292E");
-        text = Color.parseColor(day ? "#000000" : "#F4FAF7");
-        muted = Color.parseColor(day ? "#10201C" : "#C0D1CA");
-        border = Color.parseColor(day ? "#B9CBC5" : "#3A5050");
+        bg = Color.parseColor(day ? "#E8ECF8" : "#0B0E14");
+        card = Color.parseColor(day ? "#FFFFFF" : "#1B202B");
+        text = Color.parseColor(day ? "#0B0D11" : "#F5F7FB");
+        muted = Color.parseColor(day ? "#3D4452" : "#C3CAD8");
+        border = card;
         int style = prefs.getInt("accent", 0);
-        String[] dark = {"#006F61", "#20578E", "#386438", "#714A17"};
-        String[] light = {"#56DDC2", "#90C6FF", "#A7DE91", "#FFCE83"};
+        String[] dark = {"#2F63D6", "#006F61", "#386438", "#714A17"};
+        String[] light = {"#8FB6FF", "#56DDC2", "#A7DE91", "#FFCE83"};
         int safe = Math.max(0, Math.min(style, dark.length - 1));
         accent = Color.parseColor(day ? dark[safe] : light[safe]);
-        accentSoft = Color.parseColor(day ? "#E2F1ED" : "#29433E");
+        accentSoft = Color.parseColor(day ? "#EAEEF7" : "#2A3142");
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
         getWindow().getDecorView().setSystemUiVisibility(day ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
@@ -240,18 +242,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(10), dp(16), dp(14));
-        root.setBackgroundColor(bg);
+        root.setBackground(wallpaper(day));
         setContentView(root);
 
         // No clock here: the radio's status bar already shows one.
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label("MALIBU DRIVE", 17, text, true);
-        title.setLetterSpacing(0.16f);
+        TextView title = label("Malibu Drive", 30, text, true);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1.0f));
-        TextView theme = pill(day ? "Day" : "Night", "sun");
-        theme.setContentDescription("Change day and night mode");
-        theme.setOnClickListener(v -> chooseTheme());
+        TextView theme = pill(day ? "Day" : "Night", day ? "sun" : "moon");
+        theme.setContentDescription(day ? "Switch to night mode" : "Switch to day mode");
+        theme.setOnClickListener(v -> flipDayNight());
         header.addView(theme, new LinearLayout.LayoutParams(dp(112), dp(44)));
         TextView settings = pill("Settings", "gear");
         settings.setOnClickListener(v -> showSettings());
@@ -267,15 +268,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.addView(cards, cardsLp);
 
         FrameLayout navigation = new FrameLayout(this);
-        navigation.setBackground(surface(22));
+        navigation.setBackground(surface(32));
         navigation.setClipToOutline(true);
         navigation.setElevation(dp(2));
         navigation.addView(new MapArt(this, day), new FrameLayout.LayoutParams(-1, -1));
         LinearLayout navLabel = new LinearLayout(this);
         navLabel.setOrientation(LinearLayout.VERTICAL);
         navLabel.setPadding(dp(20), dp(10), dp(20), dp(10));
-        navLabel.setBackground(rounded(accent, accent, 18));
-        int onAccent = day ? Color.WHITE : Color.parseColor("#092B26");
+        navLabel.setBackground(rounded(accent, accent, 30));
+        int onAccent = day ? Color.WHITE : Color.parseColor("#0B1A30");
         navLabel.addView(label("Navigate  ›", 24, onAccent, true));
         navLabel.addView(label("Open your maps app", 14, onAccent, false));
         FrameLayout.LayoutParams navTextLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
@@ -288,7 +289,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout music = new LinearLayout(this);
         music.setOrientation(LinearLayout.VERTICAL);
         music.setPadding(dp(20), dp(18), dp(20), dp(18));
-        music.setBackground(surface(22));
+        music.setBackground(surface(32));
         music.setElevation(dp(2));
         music.setOnClickListener(v -> openShortcut("music", "Choose your music app"));
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
@@ -298,9 +299,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout details = row();
         details.setGravity(Gravity.CENTER_VERTICAL);
         ImageView art = new ImageView(this);
-        art.setImageDrawable(new LineIcon("music", accent, dp(44)));
+        art.setImageDrawable(new LineIcon("music", Color.WHITE, dp(44)));
         art.setScaleType(ImageView.ScaleType.CENTER);
-        art.setBackground(rounded(accentSoft, accentSoft, 18));
+        GradientDrawable cover = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {Color.parseColor("#4F74F0"), Color.parseColor("#9A62DE")});
+        cover.setCornerRadius(dp(26));
+        art.setBackground(cover);
         details.addView(art, new LinearLayout.LayoutParams(dp(76), dp(76)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -324,10 +328,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         addControl(controls, "⏮", "Previous track", false, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         addControl(controls, "▶ / Ⅱ", "Play or pause active music", true, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         addControl(controls, "⏭", "Next track", false, KeyEvent.KEYCODE_MEDIA_NEXT);
-        music.addView(controls, new LinearLayout.LayoutParams(-1, dp(60)));
+        music.addView(controls, new LinearLayout.LayoutParams(-1, dp(64)));
 
         LinearLayout shortcuts = row();
-        root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(96)));
+        root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(114)));
         addShortcut(shortcuts, "Phone", "phone", "Choose your phone app", "phone");
         addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app", "connect");
         addShortcut(shortcuts, "Radio", "radio", "Choose your radio app", "radio");
@@ -393,7 +397,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         TextView t = button(text, main);
         t.setTextSize(20);
         t.setContentDescription(description);
-        t.setBackground(rounded(main ? accent : accentSoft, main ? accent : accentSoft, 18));
+        int fill = main ? text : accentSoft;
+        t.setTextColor(main ? card : text);
+        t.setBackground(rounded(fill, fill, 32));
         t.setOnClickListener(v -> mediaKey(key));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
         if (row.getChildCount() > 0) lp.leftMargin = dp(10);
@@ -402,12 +408,36 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private TextView pill(String value, String icon) {
         TextView t = button(value, false);
-        t.setBackground(surface(22));
+        t.setBackground(surface(28));
         t.setElevation(dp(1));
         t.setCompoundDrawables(new LineIcon(icon, accent, dp(20)), null, null, null);
         t.setCompoundDrawablePadding(dp(6));
         t.setPadding(dp(14), 0, dp(14), 0);
         return t;
+    }
+
+    /** A white icon on a coloured rounded square, one colour per destination. */
+    private Drawable badge(String icon) {
+        String color;
+        switch (icon) {
+            case "phone": color = "#1F8F55"; break;
+            case "connect": color = "#2F63D6"; break;
+            case "radio": color = "#D4641F"; break;
+            case "camera": color = "#7450CC"; break;
+            case "health": color = "#CC3B55"; break;
+            default: color = "#525F76";
+        }
+        GradientDrawable back = rounded(Color.parseColor(color), Color.parseColor(color), 20);
+        LayerDrawable layers = new LayerDrawable(new Drawable[] {back, new LineIcon(icon, Color.WHITE, dp(32))});
+        layers.setLayerInset(1, dp(11), dp(11), dp(11), dp(11));
+        layers.setBounds(0, 0, dp(54), dp(54));
+        return layers;
+    }
+
+    private GradientDrawable wallpaper(boolean day) {
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR, day
+                ? new int[] {Color.parseColor("#DDE7FB"), Color.parseColor("#E9E3F7")}
+                : new int[] {Color.parseColor("#0B0E14"), Color.parseColor("#141022")});
     }
 
     private GradientDrawable surface(int radius) { return rounded(card, border, radius); }
@@ -419,11 +449,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void addAction(LinearLayout container, String title, String icon, View.OnClickListener click) {
         TextView t = button(title, false);
         t.setTextSize(15);
-        t.setBackground(surface(20));
+        t.setBackground(surface(30));
         t.setElevation(dp(2));
-        t.setCompoundDrawables(null, new LineIcon(icon, accent, dp(36)), null, null);
-        t.setCompoundDrawablePadding(dp(6));
-        t.setPadding(dp(4), dp(14), dp(4), dp(10));
+        t.setCompoundDrawables(null, badge(icon), null, null);
+        t.setCompoundDrawablePadding(dp(8));
+        t.setPadding(dp(4), dp(14), dp(4), dp(8));
         t.setOnClickListener(click);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
         if (container.getChildCount() > 0) lp.leftMargin = dp(10);
@@ -437,18 +467,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
     }
 
-    private void chooseTheme() {
-        final String[] titles = {"Automatic by time", "Automatic with light sensor", "Day", "Night"};
-        final String[] values = {"auto", "sensor", "day", "night"};
-        new AlertDialog.Builder(this).setTitle("Day and night")
-                .setItems(titles, (dialog, which) -> {
-                    prefs.edit().putString("theme_mode", values[which]).apply();
-                    hasSensorValue = false;
-                    registerLightSensor();
-                    if (which == 1 && lightSensor == null)
-                        toast("No light sensor found. Using your day and night times instead.");
-                    showHome();
-                }).setNegativeButton("Cancel", null).show();
+    /** One tap, visible result. Automatic mode is chosen again in Settings. */
+    private void flipDayNight() {
+        prefs.edit().putString("theme_mode", isDay() ? "night" : "day").apply();
+        showHome();
     }
 
     private void showSettings() {
@@ -468,7 +490,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         setContentView(scroll);
 
         LinearLayout head = row();
-        TextView heading = label("Make it yours", 25, text, true);
+        TextView heading = label("Settings", 30, text, true);
         head.addView(heading, new LinearLayout.LayoutParams(0, dp(52), 1));
         TextView back = button("‹  Home", false);
         back.setOnClickListener(v -> showHome());
@@ -547,15 +569,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void chooseThemeFromSettings() {
-        final String[] labels = {"Automatic by time", "Automatic with light sensor", "Day", "Night"};
-        final String[] values = {"auto", "sensor", "day", "night"};
+        final List<String> labels = new ArrayList<>(java.util.Arrays.asList("Automatic by time", "Day", "Night"));
+        final List<String> values = new ArrayList<>(java.util.Arrays.asList("auto", "day", "night"));
+        if (lightSensor != null) { labels.add("Automatic with light sensor"); values.add("sensor"); }
         new AlertDialog.Builder(this).setTitle("Day and night")
-                .setItems(labels, (d, which) -> {
-                    prefs.edit().putString("theme_mode", values[which]).apply();
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    prefs.edit().putString("theme_mode", values.get(which)).apply();
                     hasSensorValue = false;
                     registerLightSensor();
-                    if (which == 1 && lightSensor == null)
-                        toast("No light sensor found. Your day and night times will be used.");
                     showSettings();
                 }).setNegativeButton("Cancel", null).show();
     }
@@ -584,13 +605,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private String accentName() {
-        String[] options = {"Teal", "Blue", "Green", "Gold"};
+        String[] options = {"Blue", "Teal", "Green", "Gold"};
         int value = Math.max(0, Math.min(options.length - 1, prefs.getInt("accent", 0)));
         return options[value];
     }
 
     private void chooseAccent() {
-        String[] colors = {"Teal", "Blue", "Green", "Gold"};
+        String[] colors = {"Blue", "Teal", "Green", "Gold"};
         new AlertDialog.Builder(this).setTitle("Choose an accent color")
                 .setItems(colors, (d, which) -> { prefs.edit().putInt("accent", which).apply(); showSettings(); })
                 .setNegativeButton("Cancel", null).show();
@@ -925,8 +946,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void setting(LinearLayout page, String title, String value, View.OnClickListener click) {
         LinearLayout line = row();
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPadding(dp(14), dp(10), dp(14), dp(10));
-        line.setBackground(rounded(card, border, 12));
+        line.setPadding(dp(22), dp(12), dp(22), dp(12));
+        line.setBackground(rounded(card, border, 26));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(label(title, 17, text, true));
@@ -959,13 +980,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private TextView button(String value, boolean filled) {
-        TextView t = label(value, 15, filled ? (isDay() ? Color.WHITE : Color.parseColor("#092B26")) : text, true);
+        TextView t = label(value, 15, filled ? (isDay() ? Color.WHITE : Color.parseColor("#0B1A30")) : text, true);
         // A one-line maximum keeps centered labels visible in our Android 11
         // simulation; SINGLE_LINE plus centered gravity rendered no text there.
         t.setSingleLine(false);
         t.setMaxLines(1);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(rounded(filled ? accent : card, filled ? accent : border, 12));
+        t.setBackground(rounded(filled ? accent : card, filled ? accent : border, 24));
         t.setClickable(true);
         return t;
     }
@@ -1001,22 +1022,22 @@ public final class MainActivity extends Activity implements SensorEventListener 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float w = getWidth(), h = getHeight();
-            canvas.drawColor(Color.parseColor(day ? "#EAF1E9" : "#253B3B"));
+            canvas.drawColor(Color.parseColor(day ? "#DCEBE0" : "#1F2B33"));
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(3, w / 150));
-            paint.setColor(Color.parseColor(day ? "#C8D6CE" : "#42605D"));
+            paint.setColor(Color.parseColor(day ? "#FFFFFF" : "#34434F"));
             for (int i = -2; i < 8; i++) {
                 float x = i * w / 5f;
                 canvas.drawLine(x, 0, x + w * .25f, h, paint);
                 canvas.drawLine(0, i * h / 5f, w, i * h / 5f + h * .30f, paint);
             }
-            paint.setColor(Color.parseColor(day ? "#77BBB0" : "#4A8B7F"));
+            paint.setColor(Color.parseColor(day ? "#9CC9EE" : "#2F5878"));
             paint.setStrokeWidth(Math.max(10, w / 35));
             Path water = new Path();
             water.moveTo(w * .80f, 0);
             water.cubicTo(w * .68f, h * .25f, w * .94f, h * .50f, w * .71f, h);
             canvas.drawPath(water, paint);
-            paint.setColor(Color.parseColor(day ? "#007F70" : "#5AE1C5"));
+            paint.setColor(Color.parseColor(day ? "#2F63D6" : "#8FB6FF"));
             paint.setStrokeWidth(Math.max(4, w / 110));
             paint.setStrokeCap(Paint.Cap.ROUND);
             Path route = new Path();

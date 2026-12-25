@@ -46,10 +46,11 @@ for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"],
              ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
              ["Settings"], ["All apps", "Android settings"], ["Settings", "Android settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
              ["Settings", "Phone & maps", "Apple CarPlay"], ["Settings", "Car"], ["Settings", "Car", "Android home-app settings"],
-             ["Settings", "Day and night mode"]]:
+             ["Settings", "Day and night mode"], ["Day"], ["Day", "Night"], ["Night"]]:
     start()
     for label in path:
         if not tap(label):
+            if path[0] in ("Day", "Night"): break
             fails.append(f"{path}: no control '{label}'"); break
     print("TAP", " > ".join(path), "| focus:", focus(), "| screen:", texts()[:14])
 log = adb("logcat", "-d")

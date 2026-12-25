@@ -9,7 +9,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -57,7 +56,7 @@ public class LauncherUiTest {
     }
 
     @Test public void homeContainsRealShortcutsAndSettings() {
-        assertNotNull(find("MALIBU DRIVE"));
+        assertNotNull(find("Malibu Drive"));
         assertNotNull(find("Navigate  ›"));
         assertNotNull(find("Car Connect"));
         assertNotNull(find("Radio"));
@@ -69,18 +68,28 @@ public class LauncherUiTest {
 
     @Test public void nightModeIsSelectableAndRetainsTheCameraButton() {
         find("Settings").performClick();
-        assertNotNull(find("Make it yours"));
+        assertNotNull(find("Day and night mode"));
         tap("Day and night mode");
         AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
         assertNotNull(dialog);
-        dialog.getListView().performItemClick(null, 3, 3);
+        dialog.getListView().performItemClick(null, 2, 2);
         assertEquals("night", activity.getSharedPreferences("malibu_drive", Context.MODE_PRIVATE).getString("theme_mode", ""));
         assertNotNull(find("Night brightness"));
         find("‹  Home").performClick();
         assertNotNull(find("Night"));
         assertNotNull(find("Camera"));
-        assertEquals(Color.parseColor("#0C171B"),
-                ((ColorDrawable) ((ViewGroup) activity.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0).getBackground()).getColor());
+        assertEquals(Color.parseColor("#0B0E14"),
+                ((android.graphics.drawable.GradientDrawable) ((ViewGroup) activity.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0).getBackground()).getColors()[0]);
+    }
+
+    @Test public void dayNightButtonFlipsInOneTap() {
+        activity.getSharedPreferences("malibu_drive", Context.MODE_PRIVATE).edit().putString("theme_mode", "day").commit();
+        activity.recreate();
+        activity = controller.get();
+        tap("Day");
+        assertNotNull(find("Night"));
+        tap("Night");
+        assertNotNull(find("Day"));
     }
 
     @Test public void leavingLauncherReleasesWindowBrightness() {

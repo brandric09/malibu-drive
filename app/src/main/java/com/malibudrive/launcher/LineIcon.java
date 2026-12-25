@@ -62,7 +62,23 @@ final class LineIcon extends Drawable {
                 line(c, 9, 18, 9, 5, 20, 3, 20, 16);
                 c.drawCircle(6, 18, 3, p); c.drawCircle(17, 16, 3, p);
                 break;
-            default: // gear / sun
+            case "moon": {
+                Path moon = new Path();
+                moon.moveTo(20, 14);
+                moon.cubicTo(14, 17, 7, 11, 10, 4);
+                moon.cubicTo(2, 7, 2, 19, 12, 21);
+                moon.cubicTo(16, 21, 19, 18, 20, 14);
+                c.drawPath(moon, p);
+                break;
+            }
+            case "gear":
+                c.drawCircle(12, 12, 3, p);
+                c.drawCircle(12, 12, 7, p);
+                for (int i = 0; i < 6; i++) {
+                    c.save(); c.rotate(i * 60, 12, 12); line(c, 12, 2.5f, 12, 5); c.restore();
+                }
+                break;
+            default: // sun
                 c.drawCircle(12, 12, 4, p);
                 for (int i = 0; i < 8; i++) {
                     c.save(); c.rotate(i * 45, 12, 12); line(c, 12, 2, 12, 5); c.restore();
