@@ -36,6 +36,8 @@ def shot(name):
     from PIL import Image
     raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
     out = io.BytesIO()
+    size = Image.open(io.BytesIO(raw)).size
+    if size != (1024, 600): fails.append(f"screen is {size}, not 1024x600")
     Image.open(io.BytesIO(raw)).convert("RGB").resize((768, 450)).save(out, "JPEG", quality=70)
     print("SHOT", name, base64.b64encode(out.getvalue()).decode())
 # Run every check with song-name access switched on, as the owner will have it.
