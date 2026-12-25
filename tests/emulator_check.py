@@ -56,6 +56,36 @@ for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"],
             if path[0] in ("Day", "Night"): break
             fails.append(f"{path}: no control '{label}'"); break
     print("TAP", " > ".join(path), "| focus:", focus(), "| screen:", texts()[:14])
+# A real song, a real alert and real controls, using a stand-in app.
+def want(label, why):
+    if label not in texts(): fails.append(f"{why}: '{label}' not on screen: {texts()[:16]}")
+print(adb("install", "-r", "build/fakecar/fakecar.apk").strip())
+adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
+start(); shot("alert")
+want("Test Song With A Long Name", "song"); want("Test Artist", "artist"); want("Ⅱ", "playing symbol")
+want("Check engine light", "alert"); want("P0420 found", "alert text")
+tap("Close"); start()
+if "Check engine light" in texts(): fails.append("closed alert came back")
+tap("Ⅱ"); want("▶", "pause reaches the player"); tap("▶"); want("Ⅱ", "play reaches the player")
+tap("Test Song With A Long Name")
+if "fakecar" not in focus(): fails.append("music card should open the playing app: " + focus())
+start(); tap("Car health")
+if "fakecar" not in focus(): fails.append("Car health should open the car app: " + focus())
+# Back and Home as the default home screen; pop-ups in night colours.
+adb("shell", "cmd", "package", "set-home-activity", PKG + "/.MainActivity")
+start(); adb("shell", "input", "keyevent", "BACK"); time.sleep(2); want("Malibu Drive", "Back at home")
+tap("Settings"); adb("shell", "input", "keyevent", "HOME"); time.sleep(2); want("All apps", "Home from Settings")
+tap("Day"); tap("Settings"); shot("settings"); tap("Night brightness"); shot("popup")
+adb("shell", "input", "keyevent", "HOME"); time.sleep(2); want("All apps", "Home closes a pop-up")
+# The radio may use a bigger display or text size than the test screen.
+main = ["Phone", "Android Auto", "iPhone", "Radio", "Camera", "Car health", "All apps", "Settings"]
+for density, scale in (("213", "1.0"), ("240", "1.0"), ("160", "1.3")):
+    adb("shell", "wm", "density", density); adb("shell", "settings", "put", "system", "font_scale", scale); time.sleep(3)
+    start(); shot(f"d{density}s{scale.replace('.', '')}")
+    for label in main: want(label, f"density {density} text {scale}")
+adb("shell", "wm", "density", "160"); adb("shell", "settings", "put", "system", "font_scale", "1.0")
+start()
+print("MEMORY", [l.strip() for l in adb("shell", "dumpsys", "meminfo", PKG).splitlines() if "TOTAL" in l][:1])
 log = adb("logcat", "-d")
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l) or f"ANR in {PKG}" in l]
 if crash: fails.append("crash: " + "\n".join(crash[:10]))

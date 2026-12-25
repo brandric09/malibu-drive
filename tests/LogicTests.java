@@ -21,6 +21,10 @@ public class LogicTests {
         check(!ObdCodes.parseCanMode03("0: 43 02 03 00\r1: 04 20").understood, "unsupported multi frame");
         check(!ObdCodes.parseCanMode03("43 02 03 00").understood, "truncated response");
         check(ObdCodes.parseCanMode03("43 01 03 01\r43 01 03 02").codes.size() == 2, "multiple modules");
+        java.util.List<String> four = ObdCodes.parseCanMode03("SEARCHING...\r00A\r0: 43 04 01 03 01 04\r1: 04 20 04 55 AA AA AA\r\r").codes;
+        check(four.equals(java.util.Arrays.asList("P0103", "P0104", "P0420", "P0455")), "four codes in parts: " + four);
+        check(!ObdCodes.parseCanMode03("00A\r0: 43 04 01 03 01 04").understood, "missing part");
+        check(!ObdCodes.parseCanMode03("00A\r0: 43 04 01 03 01 04\r2: 04 20 04 55 AA AA AA").understood, "part out of order");
         check(ObdCodes.guidance("P0302").contains("cylinder 2"), "guidance");
         if (AppMatcher.pick("android_auto", java.util.Arrays.asList("Open Headunit", "ZLink")) != 0)
             throw new AssertionError("Open Headunit should win for Car Connect");

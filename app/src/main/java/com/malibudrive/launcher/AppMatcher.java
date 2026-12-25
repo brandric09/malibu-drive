@@ -14,7 +14,7 @@ public final class AppMatcher {
             case "navigation": wanted = new String[]{"google maps", "maps", "waze", "navigation"}; break;
             case "music": wanted = new String[]{"spotify", "youtube music", "music"}; break;
             case "radio": wanted = new String[]{"radio", "fm radio", "car radio", "am/fm radio", "fm"}; break;
-            case "phone": wanted = new String[]{"phone", "bluetooth phone", "bt phone", "bluetooth"}; break;
+            case "phone": wanted = new String[]{"phone", "bluetooth phone", "bt phone", "carbt", "bluetooth"}; break;
             case "android_auto": wanted = new String[]{"open headunit", "headunit revived"}; break;
             case "carplay": wanted = new String[]{"zlink5", "zlink", "z-link", "carplay", "autokit", "tlink"}; break;
             case "camera": wanted = new String[]{"reverse camera", "backup camera", "camera"}; break;

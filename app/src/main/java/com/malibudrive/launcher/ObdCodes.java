@@ -5,8 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 
-/** Conservative parser for single-line, headerless CAN mode 03 responses.
- * Unknown or multiline responses are deliberately NOT interpreted as no faults. */
+/** Conservative parser for headerless CAN mode 03 responses, including the numbered parts
+ * ("00A", "0: ...", "1: ...") used for three or more codes. Unknown or out-of-order responses are deliberately NOT interpreted as no faults. */
 public final class ObdCodes {
     public static final class Result {
         public final boolean understood;
@@ -21,6 +21,7 @@ public final class ObdCodes {
     public static Result parseCanMode03(String input) {
         if (input == null) return new Result(false, new ArrayList<String>());
         LinkedHashSet<String> found = new LinkedHashSet<>();
+        input = joinParts(input);
         boolean gotValidReply = false;
         for (String raw : input.toUpperCase(Locale.US).replace('>', ' ').split("[\\r\\n]+")) {
             String line = raw.trim();
@@ -51,6 +52,24 @@ public final class ObdCodes {
             gotValidReply = true;
         }
         return new Result(gotValidReply, new ArrayList<String>(found));
+    }
+
+    /** Rebuilds a numbered reply into one line. Anything incomplete is left alone and rejected later. */
+    private static String joinParts(String input) {
+        if (!input.contains(":")) return input;
+        StringBuilder rest = new StringBuilder(), data = new StringBuilder();
+        int length = -1, next = 0;
+        for (String raw : input.toUpperCase(Locale.US).replace('>', ' ').split("[\\r\\n]+")) {
+            String line = raw.trim().replace(" ", "");
+            if (line.matches("0[0-9A-F]{2}") && length < 0) length = Integer.parseInt(line, 16);
+            else if (line.matches("[0-9A-F]:[0-9A-F]+")) {
+                if (length < 0 || Character.digit(line.charAt(0), 16) != next % 16) return input;
+                next++;
+                data.append(line.substring(2));
+            } else rest.append(raw).append('\r');
+        }
+        if (length < 0 || data.length() < length * 2) return input;
+        return rest + data.substring(0, length * 2);
     }
 
     public static String guidance(String code) {

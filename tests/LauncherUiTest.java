@@ -37,6 +37,8 @@ public class LauncherUiTest {
 
     @After public void tearDown() {
         if (controller != null) controller.pause().stop().destroy();
+        MediaAccess.closeAlert();
+        MediaAccess.navTitle = MediaAccess.navText = null;
     }
 
     private View findText(View node, String target) {
@@ -191,6 +193,74 @@ public class LauncherUiTest {
         assertNotNull(find("200 ft · Turn right"));
         assertNotNull(find("Arrive 5:30 PM"));
         MediaAccess.navTitle = MediaAccess.navText = null;
+    }
+
+    private static android.service.notification.StatusBarNotification note(String pkg, int id, int flags, String title, String body) {
+        android.app.Notification n = new android.app.Notification();
+        n.flags = flags;
+        n.extras.putCharSequence(android.app.Notification.EXTRA_TITLE, title);
+        n.extras.putCharSequence(android.app.Notification.EXTRA_TEXT, body);
+        return new android.service.notification.StatusBarNotification(pkg, pkg, id, null, 1, 1, 0, n,
+                android.os.Process.myUserHandle(), 0);
+    }
+
+    @Test public void onlyZusAlertsAndMapsRoutesReachTheScreen() {
+        MediaAccess service = new MediaAccess();
+        int ongoing = android.app.Notification.FLAG_ONGOING_EVENT;
+        service.onNotificationPosted(note("com.chat", 1, 0, "Private message", "hello"));
+        service.onNotificationPosted(note("us.nonda.zus", 2, ongoing, "ZUS is running", ""));
+        assertNull(MediaAccess.alertTitle);
+        service.onNotificationPosted(note("us.nonda.zus", 3, 0, "Engine alert", "P0420"));
+        assertNotNull(find("Engine alert"));
+        service.onNotificationRemoved(note("us.nonda.zus", 3, 0, "Engine alert", "P0420"));
+        assertNull(find("Engine alert"));
+        service.onNotificationPosted(note("com.google.android.apps.maps", 4, ongoing, "200 ft", "Main St"));
+        assertNotNull(find("200 ft · Main St"));
+        android.service.notification.StatusBarNotification download =
+                note("com.google.android.apps.maps", 5, ongoing, "Downloading map", "");
+        download.getNotification().extras.putInt(android.app.Notification.EXTRA_PROGRESS_MAX, 100);
+        service.onNotificationPosted(download);
+        service.onNotificationRemoved(download);
+        assertNotNull(find("200 ft · Main St"));
+        service.onNotificationRemoved(note("com.google.android.apps.maps", 4, ongoing, "200 ft", "Main St"));
+        assertNotNull(find("Navigate  ›"));
+    }
+
+    @Test public void engineCodeBannerOpensItsDetails() {
+        MediaAccess.show("Check your car", "P0420", "P0420 details");
+        tap("View");
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+        assertNull(find("Check your car"));
+    }
+
+    @Test public void homeButtonClosesPopUps() {
+        tap("Car health");
+        AlertDialog open = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(open.isShowing());
+        controller.newIntent(new Intent(Intent.ACTION_MAIN));
+        assertFalse(open.isShowing());
+    }
+
+    @Test public void appsAreFoundByPackageWhateverTheirName() {
+        install("Phone Link", "com.zjinnova.zlink");
+        install("HUR", "com.andrerinas.headunitrevived");
+        tap("iPhone");
+        assertEquals("com.zjinnova.zlink", startedPackage());
+        tap("Android Auto");
+        assertEquals("com.andrerinas.headunitrevived", startedPackage());
+    }
+
+    @Test public void wrongFactoryTimeZoneDoesNotSwapDayAndNight() {
+        java.util.TimeZone before = java.util.TimeZone.getDefault();
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Shanghai"));
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            boolean noonish = c.get(java.util.Calendar.HOUR_OF_DAY) >= 9 && c.get(java.util.Calendar.HOUR_OF_DAY) < 16;
+            boolean dark = c.get(java.util.Calendar.HOUR_OF_DAY) >= 21 || c.get(java.util.Calendar.HOUR_OF_DAY) < 5;
+            controller.newIntent(new Intent(Intent.ACTION_MAIN));
+            if (noonish) assertNotNull(find("Day"));
+            if (dark) assertNotNull(find("Night"));
+        } finally { java.util.TimeZone.setDefault(before); }
     }
 
     @Test public void carAlertBannerShowsAndCloses() {

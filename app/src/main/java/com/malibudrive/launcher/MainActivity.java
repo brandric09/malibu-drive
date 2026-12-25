@@ -3,7 +3,6 @@ package com.malibudrive.launcher;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.TimePickerDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.ActivityNotFoundException;
@@ -85,7 +84,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private AlertDialog obdDialog;
     private int bg, card, text, muted, border, accent, accentSoft;
 
-    private TextView songTitle, songArtist;
+    private TextView songTitle, songArtist, playButton;
+    private boolean songKnown;
     private MediaSessionManager sessions;
     private MediaController player;
     private final MediaController.Callback playerCallback = new MediaController.Callback() {
@@ -115,6 +115,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         super.onResume();
         resumed = true;
         registerLightSensor();
+        if (showingApps) showAppGrid(); // apps may have been added or removed meanwhile
         maybeUpdateTheme();
         applyWindowBrightness();
         handler.removeCallbacks(clockTick);
@@ -151,11 +152,35 @@ public final class MainActivity extends Activity implements SensorEventListener 
     /** The radio's Home button returns to the launcher's home screen. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (openDialog != null && openDialog.isShowing()) openDialog.cancel();
         showHome();
     }
 
     @Override public void onBackPressed() {
-        if (showingApps) closeApps(); else if (showingSettings) showHome(); else super.onBackPressed();
+        if (showingApps) closeApps(); else if (showingSettings) showHome();
+        else if (!isDefaultHome()) super.onBackPressed();
+    }
+
+    /** As the home screen there is nothing behind it, so Back must not close and redraw it. */
+    private boolean isDefaultHome() {
+        ResolveInfo home = getPackageManager().resolveActivity(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return home != null && home.activityInfo != null && getPackageName().equals(home.activityInfo.packageName);
+    }
+
+    @Override protected void onDestroy() {
+        if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
+        super.onDestroy();
+    }
+
+    private AlertDialog openDialog;
+
+    /** Pop-ups follow day and night, and the Home button closes them. */
+    private AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, isDay() ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.R.style.Theme_Material_Dialog_Alert) {
+            @Override public AlertDialog create() { return openDialog = super.create(); }
+        };
     }
 
     private void registerLightSensor() {
@@ -191,6 +216,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     /** Middle of the US: within about half an hour for Central time, with no location permission. */
+    private static final int NIGHT_BRIGHTNESS = 60;
     private static final double LATITUDE = 37, LONGITUDE = -95;
 
     private boolean isDay() {
@@ -198,7 +224,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if ("day".equals(mode)) return true;
         if ("night".equals(mode)) return false;
         if ("sensor".equals(mode) && lightSensor != null && hasSensorValue) return sensorDay;
-        if (System.currentTimeMillis() < prefs.getLong("override_until", 0))
+        // Never longer than a day, in case the radio's clock was wrong when it was set.
+        long left = prefs.getLong("override_until", 0) - System.currentTimeMillis();
+        if (left > 0 && left <= 86400000L)
             return prefs.getBoolean("override_day", true);
         int[] sun = sunToday();
         return ThemeSchedule.isDay(minuteNow(), sun[0], sun[1]);
@@ -212,6 +240,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private int[] sunToday() {
         java.util.Calendar c = java.util.Calendar.getInstance();
         int offset = c.getTimeZone().getOffset(c.getTimeInMillis()) / 60000;
+        // Radios often keep a factory time zone while the clock is set by hand. Trust the clock.
+        if (offset < -600 || offset > -240)
+            offset = java.util.TimeZone.getTimeZone("America/Chicago").getOffset(c.getTimeInMillis()) / 60000;
         return ThemeSchedule.sun(c.get(java.util.Calendar.DAY_OF_YEAR), LATITUDE, LONGITUDE, offset);
     }
 
@@ -244,7 +275,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (!resumed || prefs == null) return;
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         if (prefs.getBoolean("brightness_control", true)) {
-            int percent = prefs.getInt(isDay() ? "brightness_day" : "brightness_night", isDay() ? 100 : 35);
+            int percent = prefs.getInt(isDay() ? "brightness_day" : "brightness_night", isDay() ? 100 : NIGHT_BRIGHTNESS);
             lp.screenBrightness = Math.max(0.10f, Math.min(1f, percent / 100f));
         } else {
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
@@ -303,17 +334,24 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navLabel.addView(navText);
         showRoute();
         FrameLayout.LayoutParams navTextLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        navTextLp.setMargins(dp(14), 0, 0, dp(14));
+        navTextLp.setMargins(dp(14), 0, dp(14), dp(14));
         navigation.addView(navLabel, navTextLp);
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
-        navigation.setOnClickListener(v -> openShortcut("navigation", "Choose your navigation app"));
+        navigation.setOnClickListener(v -> {
+            // While a route is showing, go back to that route.
+            if (MediaAccess.navTitle == null || !launchPackage(MediaAccess.MAPS))
+                openShortcut("navigation", "Choose your navigation app");
+        });
         cards.addView(navigation, new LinearLayout.LayoutParams(0, -1, 1.35f));
 
         LinearLayout music = new LinearLayout(this);
         music.setOrientation(LinearLayout.VERTICAL);
         music.setPadding(dp(20), dp(18), dp(20), dp(18));
         music.setBackground(surface(32));
-        music.setOnClickListener(v -> openShortcut("music", "Choose your music app"));
+        music.setOnClickListener(v -> {
+            // Open the app whose song is on the card.
+            if (!songKnown || !launchPackage(player.getPackageName())) openShortcut("music", "Choose your music app");
+        });
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
         musicLp.leftMargin = dp(12);
         cards.addView(music, musicLp);
@@ -377,9 +415,24 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void openCarHealth() {
-        for (AppEntry app : apps())
-            if (MediaAccess.isCarApp(app.component.getPackageName())) { launch(app.component); return; }
-        showVehicle();
+        ComponentName zus = findPackage("nonda");
+        if (zus == null || !launch(zus)) showVehicle();
+    }
+
+    /** First installed app whose package name contains the word, or null. */
+    private ComponentName findPackage(String word) {
+        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        for (ResolveInfo r : getPackageManager().queryIntentActivities(query, 0))
+            if (r.activityInfo != null && r.activityInfo.packageName.contains(word))
+                return new ComponentName(r.activityInfo.packageName, r.activityInfo.name);
+        return null;
+    }
+
+    private boolean launchPackage(String name) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(name);
+        if (i == null) return false;
+        try { startActivity(i); return true; }
+        catch (ActivityNotFoundException | SecurityException e) { return false; }
     }
 
     /** A card that slides down over the home screen when the car app reports something. */
@@ -405,7 +458,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
         words.addView(label(MediaAccess.alertText, 15, muted, false));
         banner.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         TextView view = button("View", true);
-        view.setOnClickListener(v -> { dismissAlert(banner); openCarHealth(); });
+        view.setOnClickListener(v -> { 
+            String details = MediaAccess.alertDetails;
+            dismissAlert(banner);
+            if (details != null) message("Engine codes", details); else openCarHealth();
+        });
         banner.addView(view, new LinearLayout.LayoutParams(dp(100), dp(52)));
         TextView close = button("Close", false);
         close.setOnClickListener(v -> dismissAlert(banner));
@@ -420,8 +477,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void dismissAlert(View banner) {
-        MediaAccess.alertTitle = null;
-        ((ViewGroup) banner.getParent()).removeView(banner);
+        MediaAccess.closeAlert();
+        if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
     private ComponentName mediaAccess() { return new ComponentName(this, MediaAccess.class); }
@@ -467,8 +524,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         String title = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_TITLE);
         String artist = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_ARTIST);
         boolean known = title != null && !title.trim().isEmpty();
+        songKnown = known;
         songTitle.setText(known ? title : "Your music");
         songArtist.setText(!known ? "Tap to open" : artist == null ? "" : artist);
+        if (playButton != null) {
+            PlaybackState state = player == null ? null : player.getPlaybackState();
+            playButton.setText(state == null ? "▶ / Ⅱ" : state.getState() == PlaybackState.STATE_PLAYING ? "Ⅱ" : "▶");
+        }
     }
 
     private void openSongAccess() {
@@ -484,6 +546,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         t.setTextColor(main ? (isDay() ? Color.WHITE : Color.parseColor("#0B0D11")) : this.text);
         t.setBackground(rounded(fill, fill, 32));
         t.setOnClickListener(v -> mediaKey(key));
+        if (main) playButton = t;
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
         if (row.getChildCount() > 0) lp.leftMargin = dp(10);
         row.addView(t, lp);
@@ -558,13 +621,19 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void mediaKey(int key) {
+        // Control the player shown on the card; otherwise let Android choose one.
+        if (player != null) {
+            player.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+            player.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+            return;
+        }
         AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
         if (audio == null) { toast("Music controls are unavailable on this screen."); return; }
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
     }
 
-    /** One tap, visible result. Automatic mode is chosen again in Settings. */
+    /** One tap, visible result. Automatic takes over again at the next sunrise or sunset. */
     private void flipDayNight() {
         int[] sun = sunToday();
         int now = minuteNow();
@@ -620,7 +689,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     v -> { prefs.edit().putBoolean("brightness_control", !control).apply(); showSettings(); });
             if (control) {
                 setting(page, "Day brightness", prefs.getInt("brightness_day", 100) + "%", v -> brightnessDialog("brightness_day", 100));
-                setting(page, "Night brightness", prefs.getInt("brightness_night", 35) + "%", v -> brightnessDialog("brightness_night", 35));
+                setting(page, "Night brightness", prefs.getInt("brightness_night", NIGHT_BRIGHTNESS) + "%", v -> brightnessDialog("brightness_night", NIGHT_BRIGHTNESS));
             }
             page.addView(note("Brightness changes only while Malibu Drive is visible. The screen cannot exceed its physical maximum. Android Auto has its own theme."));
         } else if (settingsTab == 1) {
@@ -630,6 +699,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             shortcutSetting(page, "Radio", "radio");
             shortcutSetting(page, "Phone", "phone");
             shortcutSetting(page, "Android Auto button", "android_auto");
+            shortcutSetting(page, "iPhone button", "carplay");
             shortcutSetting(page, "Camera app", "camera");
             shortcutSetting(page, "Existing car diagnostic app", "diagnostics");
         } else if (settingsTab == 2) {
@@ -669,7 +739,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         final List<String> labels = new ArrayList<>(java.util.Arrays.asList("Automatic (sunset)", "Always day", "Always night"));
         final List<String> values = new ArrayList<>(java.util.Arrays.asList("auto", "day", "night"));
         if (lightSensor != null) { labels.add("Automatic with light sensor"); values.add("sensor"); }
-        new AlertDialog.Builder(this).setTitle("Day and night")
+        dialog().setTitle("Day and night")
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     prefs.edit().putString("theme_mode", values.get(which)).remove("override_until").apply();
                     hasSensorValue = false;
@@ -695,7 +765,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void chooseAccent() {
         String[] colors = {"Blue", "Teal", "Green", "Gold"};
-        new AlertDialog.Builder(this).setTitle("Choose an accent color")
+        dialog().setTitle("Choose an accent color")
                 .setItems(colors, (d, which) -> { prefs.edit().putInt("accent", which).apply(); showSettings(); })
                 .setNegativeButton("Cancel", null).show();
     }
@@ -707,6 +777,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         box.setPadding(dp(24), dp(12), dp(24), 0);
         TextView value = new TextView(this);
         value.setText(previous + "%");
+        value.setTextColor(text);
         value.setTextSize(20);
         box.addView(value);
         SeekBar bar = new SeekBar(this);
@@ -718,7 +789,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             public void onStartTrackingTouch(SeekBar seek) {}
             public void onStopTrackingTouch(SeekBar seek) {}
         });
-        new AlertDialog.Builder(this).setTitle("Brightness in this launcher")
+        dialog().setTitle("Brightness in this launcher")
                 .setView(box)
                 .setPositiveButton("Save", (d, w) -> { prefs.edit().putInt(key, bar.getProgress() + 10).apply(); showSettings(); })
                 .setNegativeButton("Cancel", null).show();
@@ -845,12 +916,18 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private String chosenName(String key) {
-        return prefs.getString("shortcut_label_" + key, "Tap to choose");
+        return prefs.getString("shortcut_label_" + key, "Automatic");
     }
 
     private void openShortcut(String key, String title) {
         String saved = prefs.getString("shortcut_" + key, null);
         ComponentName component = saved == null ? null : ComponentName.unflattenFromString(saved);
+        // These two are found by package, whatever name the radio shows for them.
+        if (component == null && (key.equals("android_auto") || key.equals("carplay"))) {
+            component = findPackage(key.equals("carplay") ? "zlink" : "headunit");
+            if (component != null && launch(component)) return;
+            component = null;
+        }
         if (component == null) {
             List<AppEntry> entries = apps();
             List<String> names = new ArrayList<>();
@@ -896,7 +973,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void showVehicle() {
-        new AlertDialog.Builder(this).setTitle("Car health")
+        dialog().setTitle("Car health")
                 .setMessage("While parked, turn the ignition on and read stored engine and emissions codes with a paired Bluetooth OBD-II adapter, or open a diagnostic app you already have.\n\nUsing a ZUS adapter? Install the ZUS app and this button opens it.\n\nThis is not a full vehicle inspection. The launcher does not clear codes.")
                 .setPositiveButton("Read engine codes", (d, w) -> readCodes())
                 .setNeutralButton("Open diagnostic app", (d, w) -> openShortcut("diagnostics", "Choose your diagnostic app"))
@@ -917,7 +994,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             }
             Set<BluetoothDevice> paired = adapter.getBondedDevices();
             if (paired == null || paired.isEmpty()) {
-                new AlertDialog.Builder(this).setTitle("No paired adapter")
+                dialog().setTitle("No paired adapter")
                         .setMessage("Pair a compatible Bluetooth OBD-II adapter in Android Bluetooth settings first. Your phone connection is separate.")
                         .setPositiveButton("Bluetooth settings", (d, w) -> {
                             try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
@@ -931,7 +1008,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 String name = devices.get(i).getName();
                 names[i] = (name == null || name.isEmpty()) ? "Unnamed Bluetooth device" : name;
             }
-            new AlertDialog.Builder(this).setTitle("Select your paired OBD-II adapter")
+            dialog().setTitle("Select your paired OBD-II adapter")
                     .setItems(names, (d, which) -> confirmRead(devices.get(which), names[which]))
                     .setNegativeButton("Cancel", null).show();
         } catch (SecurityException e) {
@@ -948,7 +1025,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void confirmRead(BluetoothDevice device, String name) {
-        new AlertDialog.Builder(this).setTitle("Read engine codes?")
+        dialog().setTitle("Read engine codes?")
                 .setMessage("Connect to " + name + " and request stored emissions-related codes? No codes will be cleared.")
                 .setPositiveButton("Read codes", (d, w) -> performRead(device))
                 .setNegativeButton("Cancel", null).show();
@@ -957,20 +1034,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void performRead(BluetoothDevice device) {
         if (obdReader != null) obdReader.cancel();
         obdReader = new ObdReader();
-        AlertDialog waiting = new AlertDialog.Builder(this).setTitle("Reading engine codes")
+        AlertDialog waiting = dialog().setTitle("Reading engine codes")
                 .setMessage("Connecting to the adapter. This can take up to 30 seconds.")
                 .setNegativeButton("Cancel", (d, w) -> { if (obdReader != null) obdReader.cancel(); })
                 .create();
         obdDialog = waiting;
         waiting.setOnCancelListener(d -> { if (obdReader != null) obdReader.cancel(); });
         waiting.show();
-        prefs.edit().putString("obd_address", device.getAddress()).apply();
         obdReader.start(device, (response, error) -> {
             if (!resumed || isFinishing()) return;
             if (waiting.isShowing()) waiting.dismiss();
             obdDialog = null;
             obdReader = null;
             if (error != null) { message("Couldn't read codes", error); return; }
+            prefs.edit().putString("obd_address", device.getAddress()).apply();
             ObdCodes.Result result = ObdCodes.parseCanMode03(response);
             if (!result.understood) {
                 String safe = response == null ? "" : response.replace('>', ' ').trim();
@@ -1008,10 +1085,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 obdReader = null;
                 if (!resumed || isFinishing() || error != null) return;
                 ObdCodes.Result result = ObdCodes.parseCanMode03(response);
-                if (result.codes.isEmpty()) return;
+                if (result.codes.isEmpty()) {
+                    if (result.understood || response == null || !response.contains(":")) return;
+                    MediaAccess.show("Check your car", "The car sent codes I couldn't read. Open Car health.", null);
+                    return;
+                }
                 StringBuilder body = new StringBuilder();
                 for (String code : result.codes) body.append(code).append("\n").append(ObdCodes.guidance(code)).append("\n\n");
-                message("Check your car", body.toString());
+                MediaAccess.show("Check your car", TextUtils.join(", ", result.codes), body.toString().trim());
             });
         } catch (IllegalArgumentException | SecurityException e) {
             obdReader = null;
@@ -1094,7 +1175,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private void message(String title, String body) {
-        new AlertDialog.Builder(this).setTitle(title).setMessage(body).setPositiveButton("OK", null).show();
+        dialog().setTitle(title).setMessage(body).setPositiveButton("OK", null).show();
     }
 
     /** Decorative illustration, never presented as live navigation. */
