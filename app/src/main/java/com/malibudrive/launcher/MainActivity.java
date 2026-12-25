@@ -66,6 +66,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private int pendingSensorState = -1;
     private long pendingSensorSince;
     private boolean showingSettings;
+    private int settingsTab;
     private Boolean lastDay;
     private ObdReader obdReader;
     private AlertDialog obdDialog;
@@ -307,6 +308,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(74)));
         addShortcut(shortcuts, "Phone", "phone", "Choose your phone app");
         addShortcut(shortcuts, "Car Connect", "android_auto", "Choose your phone-link app");
+        addShortcut(shortcuts, "Radio", "radio", "Choose your radio app");
         addShortcut(shortcuts, "Camera", "camera", "Choose your camera app");
         addAction(shortcuts, "Car health", v -> showVehicle());
         addAction(shortcuts, "All apps", v -> showApps());
@@ -370,39 +372,63 @@ public final class MainActivity extends Activity implements SensorEventListener 
         back.setOnClickListener(v -> showHome());
         head.addView(back, new LinearLayout.LayoutParams(dp(112), dp(44)));
         page.addView(head);
-        page.addView(label("Choose shortcuts, colors, and how the home screen handles day and night.", 14, muted, false));
-
-        section(page, "DISPLAY");
-        setting(page, "Day and night mode", modeDescription(), v -> chooseThemeFromSettings());
-        int dayStart = prefs.getInt("day_start", 420);
-        int nightStart = prefs.getInt("night_start", 1140);
-        setting(page, "Day starts", formatTime(dayStart), v -> chooseTime("day_start", dayStart));
-        setting(page, "Night starts", formatTime(nightStart), v -> chooseTime("night_start", nightStart));
-        setting(page, "Accent color", accentName(), v -> chooseAccent());
-        boolean control = prefs.getBoolean("brightness_control", true);
-        setting(page, "Launcher brightness", control ? "Controlled here · tap to use system setting" : "System setting · tap to control here",
-                v -> { prefs.edit().putBoolean("brightness_control", !control).apply(); showSettings(); });
-        if (control) {
-            setting(page, "Day brightness", prefs.getInt("brightness_day", 100) + "%", v -> brightnessDialog("brightness_day", 100));
-            setting(page, "Night brightness", prefs.getInt("brightness_night", 35) + "%", v -> brightnessDialog("brightness_night", 35));
+        LinearLayout tabs = row();
+        String[] names = {"Screen", "Apps", "Phone & maps", "Car"};
+        for (int n = 0; n < names.length; n++) {
+            final int tab = n;
+            TextView t = button(names[n], n == settingsTab);
+            t.setOnClickListener(v -> { settingsTab = tab; showSettings(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+            if (n > 0) lp.leftMargin = dp(8);
+            tabs.addView(t, lp);
         }
-        page.addView(note("Brightness changes only while Malibu Drive is visible. The screen cannot exceed its physical maximum. Android Auto has its own theme."));
+        page.addView(tabs);
 
-        boolean carCheck = prefs.getBoolean("car_check", true);
-        setting(page, "Check car when launcher opens", carCheck ? "On · uses the last adapter you read from" : "Off",
-                v -> { prefs.edit().putBoolean("car_check", !carCheck).apply(); showSettings(); });
+        if (settingsTab == 0) {
+            section(page, "DISPLAY");
+            setting(page, "Day and night mode", modeDescription(), v -> chooseThemeFromSettings());
+            int dayStart = prefs.getInt("day_start", 420);
+            int nightStart = prefs.getInt("night_start", 1140);
+            setting(page, "Day starts", formatTime(dayStart), v -> chooseTime("day_start", dayStart));
+            setting(page, "Night starts", formatTime(nightStart), v -> chooseTime("night_start", nightStart));
+            setting(page, "Accent color", accentName(), v -> chooseAccent());
+            boolean control = prefs.getBoolean("brightness_control", true);
+            setting(page, "Launcher brightness", control ? "Controlled here · tap to use system setting" : "System setting · tap to control here",
+                    v -> { prefs.edit().putBoolean("brightness_control", !control).apply(); showSettings(); });
+            if (control) {
+                setting(page, "Day brightness", prefs.getInt("brightness_day", 100) + "%", v -> brightnessDialog("brightness_day", 100));
+                setting(page, "Night brightness", prefs.getInt("brightness_night", 35) + "%", v -> brightnessDialog("brightness_night", 35));
+            }
+            page.addView(note("Brightness changes only while Malibu Drive is visible. The screen cannot exceed its physical maximum. Android Auto has its own theme."));
+        } else if (settingsTab == 1) {
+            section(page, "SHORTCUTS");
+            shortcutSetting(page, "Navigation", "navigation");
+            shortcutSetting(page, "Music", "music");
+            shortcutSetting(page, "Radio", "radio");
+            shortcutSetting(page, "Phone", "phone");
+            shortcutSetting(page, "Car Connect (Android)", "android_auto");
+            shortcutSetting(page, "Camera app", "camera");
+            shortcutSetting(page, "Existing car diagnostic app", "diagnostics");
+        } else if (settingsTab == 2) {
+            section(page, "PHONE");
+            setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
+            setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
+            page.addView(note("Android phones use Car Connect on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
+            section(page, "OFFLINE MAPS");
+            page.addView(note("In Google Maps, tap your picture, then Offline maps, and download your area while online."));
+        } else {
+            section(page, "CAR");
+            boolean carCheck = prefs.getBoolean("car_check", true);
+            setting(page, "Check car when launcher opens", carCheck ? "On · uses the last adapter you read from" : "Off",
+                    v -> { prefs.edit().putBoolean("car_check", !carCheck).apply(); showSettings(); });
+            setting(page, "Android home-app settings", "Choose your original home app there", v -> openHomeSettings());
+            page.addView(note("The backup camera is controlled by your stereo, not by this launcher. Test it while parked before making this your default home screen."));
+        }
+    }
 
-        section(page, "SHORTCUTS");
-        shortcutSetting(page, "Navigation", "navigation");
-        shortcutSetting(page, "Music", "music");
-        shortcutSetting(page, "Phone", "phone");
-        shortcutSetting(page, "Car Connect (Android and iPhone)", "android_auto");
-        shortcutSetting(page, "Camera app", "camera");
-        shortcutSetting(page, "Existing car diagnostic app", "diagnostics");
-
-        section(page, "KEEP YOUR ORIGINAL SCREEN");
-        setting(page, "Android home-app settings", "Choose your original home app there", v -> openHomeSettings());
-        page.addView(note("The backup camera is controlled by your stereo, not by this launcher. Test it while parked before making this your default home screen."));
+    private void openBluetoothSettings() {
+        try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
+        catch (ActivityNotFoundException | SecurityException e) { toast("Open Bluetooth in the screen's Settings."); }
     }
 
     private void shortcutSetting(LinearLayout page, String title, String key) {

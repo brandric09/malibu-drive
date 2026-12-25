@@ -15,6 +15,8 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;34.0.0" >/dev/null || test -f "$ANDROID_HOME/platforms/android-30/android.jar"
       - name: Build
         run: ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0" bash build.sh
+      - name: Screen tests
+        run: ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" bash tests/run_ui_tests.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Malibu_Drive_TEST
