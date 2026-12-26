@@ -113,7 +113,7 @@ want("←  0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")
-stop.set(); listener.close(); [c.close() for c in clients]; adb("reverse", "--remove-all"); time.sleep(6)
+stop.set(); listener.close(); [c.shutdown(socket.SHUT_RDWR) for c in clients]; adb("reverse", "--remove-all"); time.sleep(6)
 want("Navigate  ›", "normal screen after the map stops"); shot("liveoff")
 # Back and Home as the default home screen; pop-ups in night colours.
 adb("shell", "cmd", "package", "set-home-activity", PKG + "/" + CLS + ".MainActivity")
@@ -143,6 +143,8 @@ start()
 if "Remove the old Malibu Drive?" in texts(): fails.append("still offers removal")
 want("Malibu Drive", "home after removal")
 log = adb("logcat", "-d")
+trace = [l for l in log.splitlines() if " E AndroidRuntime" in l]
+if trace: print("TRACE\n" + "\n".join(l[19:] for l in trace[:40]))
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l) or f"ANR in {PKG}" in l]
 if crash: fails.append("crash: " + "\n".join(crash[:10]))
 print("RESULT", "FAIL " + repr(fails) if fails else "PASS no crashes, every control found")
