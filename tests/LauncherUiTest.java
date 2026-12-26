@@ -325,6 +325,18 @@ public class LauncherUiTest {
         assertEquals(2, RouteLine.nearest(line, 37.005, -94.6));
     }
 
+    @Test public void musicCardOpensTheFullScreenPlayer() {
+        android.provider.Settings.Secure.putString(activity.getContentResolver(), "enabled_notification_listeners",
+                activity.getPackageName() + "/com.malibudrive.launcher.MediaAccess");
+        View card = find("Your music");
+        while (!card.hasOnClickListeners()) card = (View) card.getParent();
+        card.performClick();
+        assertNotNull(find("Play a song on your phone"));
+        assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
+        activity.onBackPressed();
+        assertNull(find("Play a song on your phone"));
+    }
+
     @Test public void mapTurnsTheShortWay() {
         assertEquals(180, StreetMap.direction(37.01, -94.7, 37.0, -94.7), 0.01);
         assertEquals(90, StreetMap.direction(37, -94.71, 37, -94.7), 0.01);

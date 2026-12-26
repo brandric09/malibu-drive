@@ -58,7 +58,12 @@ final class StreetMap extends View {
     private final float unit;
     private final Runnable onReady;
     private String waiting = "Finding your location...";
-    private boolean ready;
+    private boolean ready, blank;
+    private String noInternet = "The map needs internet";
+
+    /** Nothing to show here right now, for lack of internet. */
+    boolean blank() { return blank && offline; }
+    void noInternetWords(String words) { if (!words.equals(noInternet)) { noInternet = words; invalidate(); } }
 
     StreetMap(Context context, boolean day, Runnable onReady) {
         super(context);
@@ -156,10 +161,10 @@ final class StreetMap extends View {
                 box.set(left, top, left + side + 0.5f, top + side + 0.5f);
                 c.drawBitmap(b, null, box, ground);
             }
-        if (drawn > 0 && !ready) { ready = true; post(onReady); }
+        if (drawn > 0 && !ready || blank != (drawn == 0)) { ready |= drawn > 0; blank = drawn == 0; post(onReady); }
         if (drawn > 0 && line != null) road(c, center, cx, cy, side);
         c.restore();
-        if (drawn == 0) { words(c, offline ? "The map needs internet" : "Loading map..."); return; }
+        if (drawn == 0) { words(c, offline ? noInternet : "Loading map..."); return; }
         if (exact) car(c, cx, cy);
         credit(c, w, h);
         if (SystemClock.uptimeMillis() - movedAt < 900 && (fromLat != lat || fromLon != lon || ahead && fromBearing != bearing)) postInvalidateOnAnimation();

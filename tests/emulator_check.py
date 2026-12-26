@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home3"
+PKG = "com.malibudrive.home4"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -85,7 +85,12 @@ tap("Close"); start()
 if "Check engine light" in texts(): fails.append("closed alert came back")
 tap("Ⅱ"); want("▶", "pause reaches the player"); tap("▶"); want("Ⅱ", "play reaches the player")
 tap("Test Song With A Long Name")
-if "fakecar" not in focus(): fails.append("music card should open the playing app: " + focus())
+time.sleep(1); shot("player"); want("‹  Home", "full-screen player"); want("Test Song With A Long Name", "song in the player")
+if "All apps" in texts(): print("NOTE home is still under the player")
+if PKG not in focus(): fails.append("music card left the launcher: " + focus())
+tap("Ⅱ"); want("▶", "pause in the player"); tap("▶"); adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
+if "‹  Home" in texts(): fails.append("Back did not close the player")
+want("All apps", "home after the player")
 start(); tap("Car health")
 if "fakecar" not in focus(): fails.append("Car health should open the car app: " + focus())
 start()
@@ -159,12 +164,12 @@ adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " 
 want("The phone's connection dropped", "why it ended"); shot("nophone")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true"); time.sleep(3)
-start(); time.sleep(5); 
+start(); time.sleep(6); want("Show your phone's map here?", "map setup"); shot("setup"); tap("Later")
 print("LAST", [t for t in texts() if "Last played" in t or "Press play" in t])
 if not any("Last played" in t or "Press play" in t for t in texts()): fails.append("song reason"); shot("why")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true"); time.sleep(3)
-start(); time.sleep(5); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
+start(); time.sleep(6); tap("Later"); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "bare", "true"); time.sleep(3)
 start(); time.sleep(12); want("Hurricane Chris", "bare song"); want("Ⅱ", "heard music counts as playing"); shot("bare")

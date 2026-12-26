@@ -212,7 +212,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     @Override public void onBackPressed() {
-        if (showingApps) closeApps(); else if (showingSettings) showHome();
+        if (bigPlayer != null) closePlayer(); else if (showingApps) closeApps(); else if (showingSettings) showHome();
         else if (!isDefaultHome()) super.onBackPressed();
     }
 
@@ -368,6 +368,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void showHome() {
+        closePlayer();
         showingSettings = false;
         showingApps = false;
         boolean day = isDay();
@@ -469,7 +470,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showRoute();
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
         navigation.setOnClickListener(v -> {
-            // While a route is showing, go back to that route.
+            // No internet, but the phone has a map: say how to show it.
+            if (streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
+            // While the phone is connected, its own map is the maps app.
+            if (phoneOn() && launchPackage(HeadunitRoute.PACKAGE)) return;
             if ((MediaAccess.route != null || liveMap.isLive()) && launchPackage(HeadunitRoute.PACKAGE)) return;
             if (MediaAccess.navTitle == null || !launchPackage(MediaAccess.MAPS))
                 openShortcut("navigation", "Choose your navigation app");
@@ -485,8 +489,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.setClipToOutline(true);
         music.setOnClickListener(v -> {
             if (!songAccess() && openSongAccess()) return;
-            // Open the app whose song is on the card.
-            if (!songKnown || !launchPackage(player.getPackageName())) openShortcut("music", "Choose your music app");
+            openPlayer();
         });
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
         musicLp.leftMargin = dp(12);
@@ -585,11 +588,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (r != null && here != null) RouteLine.update(r.destination, r.metersLeft, here.getLatitude(), here.getLongitude());
     }
 
+    private boolean phoneOn() { return Boolean.TRUE.equals(headunitConnected) && headunitRunning(); }
+
     private boolean setupOffered;
 
     /** Android Auto shares directions only with an app chosen in its settings. Asked once, standing still. */
     private void offerDirections() {
-        if (setupOffered || prefs.getBoolean("directions_seen", false) || prefs.getInt("directions_asked", 0) >= 2
+        if (setupOffered || prefs.getBoolean("directions_seen", false) && prefs.getBoolean("live_seen", false) || prefs.getInt("directions_asked", 0) >= 2
                 || StreetMap.speed > 1 || !Boolean.TRUE.equals(headunitConnected) || !headunitRunning()
                 || openDialog != null && openDialog.isShowing()) return;
         setupOffered = true;
@@ -598,9 +603,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void directionsHelp() {
-        dialog().setTitle("Show your destination on this screen?")
-                .setMessage("Do this once in Open Headunit:\n\n1. Settings, then Advanced, then Navigation\n"
-                        + "2. Share navigation with apps\n3. Tick Malibu Drive, tap OK, then Save")
+        dialog().setTitle("Show your phone's map here?")
+                .setMessage("Works without a hotspot. Do this once, while parked, in Open Headunit's Settings:\n\n"
+                        + "Map: Graphics > Displays > Second Android Auto screen > Network stream\n\n"
+                        + "Directions: Advanced > Navigation > Share navigation with apps > Malibu Drive > OK > Save\n\n"
+                        + "Then disconnect Android Auto and connect it again.")
                 .setPositiveButton("Open Headunit", (d, w) -> launchPackage(HeadunitRoute.PACKAGE))
                 .setNegativeButton("Later", null).show();
     }
@@ -650,6 +657,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         HeadunitRoute route = MediaAccess.route;
         boolean video = liveMap != null && liveMap.isLive();
         boolean live = video || streets != null && streets.ready();
+        if (video && !prefs.getBoolean("live_seen", false)) prefs.edit().putBoolean("live_seen", true).apply();
+        if (streets != null) streets.noInternetWords(phoneOn() ? "No internet. Tap to use your phone's map" : "The map needs internet");
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
         navShortcut.setVisibility(video || route != null ? View.GONE : View.VISIBLE);
         boolean bars = live && route != null;
@@ -783,7 +792,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -909,6 +918,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
             playButton.setText(state == null ? "▶ / Ⅱ" : playing ? "Ⅱ" : "▶");
             playButton.setTextSize(state == null ? 15 : 22);
         }
+        if (bigPlayer != null) {
+            bigTitle.setText(songTitle.getText());
+            bigArtist.setText(known ? songArtist.getText() : "Play a song on your phone");
+            bigPlay.setText("Ⅱ".contentEquals(playButton.getText()) ? "Ⅱ" : "▶");
+            bigArt.setScaleType(cover != null ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.CENTER);
+            if (cover != null) bigArt.setImageBitmap(cover); else bigArt.setImageDrawable(new LineIcon("music", 0xD9FFFFFF, dp(150)));
+        }
     }
 
     private boolean songAccess() {
@@ -934,7 +950,88 @@ public final class MainActivity extends Activity implements SensorEventListener 
         row.addView(t, lp);
     }
 
-    private SongBar songBar;
+    private SongBar songBar, bigBar;
+    private View bigPlayer;
+    private ImageView bigArt;
+    private TextView bigTitle, bigArtist, bigPlay;
+
+    /** The song over the whole screen, like on Android Auto. Back, Home or the arrow closes it. */
+    private void openPlayer() {
+        if (bigPlayer != null) return;
+        LinearLayout page = row();
+        page.setGravity(Gravity.CENTER_VERTICAL);
+        page.setPadding(dp(36), dp(24), dp(36), dp(24));
+        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {Color.parseColor("#24304F"), Color.parseColor("#0A0D16")}));
+        page.setClickable(true);   // nothing underneath reacts
+        bigPlayer = page;
+        bigArt = new ImageView(this);
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {Color.parseColor("#5B82FF"), Color.parseColor("#B070FF")});
+        back.setCornerRadius(dp(32));
+        bigArt.setBackground(back);
+        bigArt.setClipToOutline(true);
+        bigArt.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        page.addView(bigArt, new LinearLayout.LayoutParams(dp(430), dp(430)));
+
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams sideLp = new LinearLayout.LayoutParams(0, -1, 1);
+        sideLp.leftMargin = dp(36);
+        page.addView(side, sideLp);
+        TextView close = button("‹  Home", false);
+        close.setTextSize(18);
+        close.setTextColor(Color.WHITE);
+        close.setBackground(rounded(0x33FFFFFF, 0x26FFFFFF, 28));
+        close.setOnClickListener(v -> closePlayer());
+        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(130), dp(54));
+        closeLp.gravity = Gravity.END;
+        side.addView(close, closeLp);
+        side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        bigTitle = label("", 34, Color.WHITE, true);
+        bigTitle.setSingleLine(false);
+        bigTitle.setMaxLines(3);
+        side.addView(bigTitle, new LinearLayout.LayoutParams(-1, -2));
+        bigArtist = label("", 22, 0xFFDDE3EE, false);
+        LinearLayout.LayoutParams artistLp = new LinearLayout.LayoutParams(-1, -2);
+        artistLp.topMargin = dp(6);
+        side.addView(bigArtist, artistLp);
+        bigBar = new SongBar(this);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(46));
+        barLp.topMargin = dp(22);
+        side.addView(bigBar, barLp);
+        LinearLayout keys = row();
+        keys.setGravity(Gravity.CENTER);
+        bigKey(keys, "⏮", "Previous track", KeyEvent.KEYCODE_MEDIA_PREVIOUS, 84);
+        bigPlay = bigKey(keys, "▶", "Play or pause", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, 104);
+        bigKey(keys, "⏭", "Next track", KeyEvent.KEYCODE_MEDIA_NEXT, 84);
+        LinearLayout.LayoutParams keysLp = new LinearLayout.LayoutParams(-1, -2);
+        keysLp.topMargin = dp(18);
+        side.addView(keys, keysLp);
+        side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        addContentView(page, new FrameLayout.LayoutParams(-1, -1));
+        showSong();
+    }
+
+    private TextView bigKey(LinearLayout row, String sign, String description, int key, int size) {
+        TextView t = button(sign, false);
+        t.setTextSize(size > 90 ? 40 : 30);
+        t.setTextColor(Color.WHITE);
+        t.setContentDescription(description);
+        t.setBackground(rounded(size > 90 ? 0x66FFFFFF : 0x33FFFFFF, 0x26FFFFFF, size / 2));
+        t.setOnClickListener(v -> mediaKey(key));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(size), dp(size));
+        if (row.getChildCount() > 0) lp.leftMargin = dp(26);
+        row.addView(t, lp);
+        return t;
+    }
+
+    private void closePlayer() {
+        View page = bigPlayer;
+        bigPlayer = null;
+        bigBar = null;
+        if (page != null && page.getParent() != null) ((ViewGroup) page.getParent()).removeView(page);
+    }
     private boolean songFromNotice;
 
     /** Once a second while a song with a known length plays on the visible home screen. */
@@ -969,7 +1066,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             long[] t = SongBar.times(MediaAccess.songTimes);
             if (t != null) { at = t[0]; length = t[1]; playing = MediaAccess.songPlaying; }
             // Sound but no position: a bar stuck at 0:00 would be wrong, so show none until one comes.
-            if (at == 0 && soundOn) { songBar.setVisibility(View.GONE); return true; }
+            if (at == 0 && soundOn) { songBar.setVisibility(View.GONE); if (bigBar != null) bigBar.setVisibility(View.GONE); return true; }
         } else if (songKnown && state != null && data != null) {
             length = data.getLong(MediaMetadata.METADATA_KEY_DURATION);
             playing = state.getState() == PlaybackState.STATE_PLAYING;
@@ -978,9 +1075,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 at += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
         }
         songBar.setVisibility(length > 0 ? View.VISIBLE : View.GONE);
-        if (length <= 0) return false;
+        if (length <= 0) { if (bigBar != null) bigBar.setVisibility(View.GONE); return false; }
         at = Math.min(at, length);
         songBar.show(at, length);
+        if (bigBar != null) { bigBar.setVisibility(View.VISIBLE); bigBar.show(at, length); }
         return playing;
     }
 
@@ -1144,6 +1242,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         } else if (settingsTab == 2) {
             section(page, "PHONE");
             setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
+            setting(page, "Phone's map on the home screen", "How to turn it on. Works without a hotspot", v -> directionsHelp());
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
             page.addView(note("Use the Android Auto or iPhone button on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
             section(page, "MUSIC AND CAR ALERTS");
