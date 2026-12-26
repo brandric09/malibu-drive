@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
-import re, subprocess, sys, time, xml.etree.ElementTree as ET
+import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
 PKG = "com.malibudrive.home3"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
@@ -29,6 +29,7 @@ def tap(label):
             return True
     return False
 fails = []
+print = functools.partial(print, flush=True)
 adb("shell", "wm", "size", "1024x600"); adb("shell", "wm", "density", "160")
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 print(adb("install", "-r", sys.argv[1]).strip())
@@ -199,7 +200,7 @@ def card_pixel():
     import io
     from PIL import Image
     raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
-    return Image.open(io.BytesIO(raw)).convert("RGB").getpixel((90, 130))
+    return Image.open(io.BytesIO(raw)).convert("RGB").getpixel((90, 350))
 start(); time.sleep(8); p = card_pixel(); print("LIVE", p, texts()); shot("live")
 if not (p[0] > 180 and p[1] < 110 and p[2] > 120): fails.append(f"live map not drawn: {p}")
 if "Navigate  ›" in texts(): fails.append("live map should hide the placeholder button")

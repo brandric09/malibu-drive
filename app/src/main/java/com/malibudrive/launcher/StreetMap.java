@@ -66,7 +66,10 @@ final class StreetMap extends View {
         this.onReady = onReady;
         unit = getResources().getDisplayMetrics().density;
         // Night: light and dark swapped, with more contrast so the streets stand out.
-        if (!day) ground.setColorFilter(new ColorMatrixColorFilter(new float[] {
+        // Day: lifted a little, for a screen in the sun.
+        if (day) ground.setColorFilter(new ColorMatrixColorFilter(new float[] {
+                1.12f, 0, 0, 0, -8, 0, 1.12f, 0, 0, -8, 0, 0, 1.12f, 0, -8, 0, 0, 0, 1, 0}));
+        else ground.setColorFilter(new ColorMatrixColorFilter(new float[] {
                 0.30f, -2.22f, -0.28f, 0, 575, -0.80f, -1.12f, -0.28f, 0, 581, -0.80f, -2.22f, 0.82f, 0, 593, 0, 0, 0, 1, 0}));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
@@ -98,7 +101,7 @@ final class StreetMap extends View {
         speed = l.hasSpeed() ? l.getSpeed() : 0;
         // Standing still, a position wanders and says nothing about direction.
         if (l.hasBearing() && speed > 1.5f) bearing = l.getBearing();
-        else if (!l.hasBearing() && !first && exact && step > 12) bearing = direction(oldLat, oldLon, lat, lon);
+        else if (!first && exact && step > 12 && step > l.getAccuracy()) bearing = direction(oldLat, oldLon, lat, lon);
         fromBearing = Float.isNaN(turned) ? bearing : turned;
         if (speed > 22) zoom = 15; else if (speed < 17) zoom = 16;   // see further ahead on highways
         invalidate();
@@ -132,7 +135,7 @@ final class StreetMap extends View {
 
     @Override protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight(), side = TILE * ENLARGE * unit;
-        c.drawColor(day ? 0xFFEDEAE2 : 0xFF161B24);
+        c.drawColor(day ? 0xFFFFFDF6 : 0xFF161B24);
         if (Double.isNaN(lat)) { words(c, waiting); return; }
         double[] at = place(), center = tile(at[0], at[1], zoom);
         int count = 1 << zoom, drawn = 0;

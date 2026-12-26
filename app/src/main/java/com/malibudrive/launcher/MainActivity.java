@@ -277,7 +277,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     /** Middle of the US: within about half an hour for Central time, with no location permission. */
-    private static final int NIGHT_BRIGHTNESS = 60;
+    private static final int NIGHT_BRIGHTNESS = 80;
     private static final double LATITUDE = 37, LONGITUDE = -95;
 
     private boolean isDay() {
@@ -339,11 +339,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private void chooseColors(boolean day) {
-        bg = Color.parseColor(day ? "#E8ECF8" : "#0B0E14");
-        card = Color.parseColor(day ? "#9EFFFFFF" : "#1FFFFFFF");
-        text = Color.parseColor(day ? "#0B0D11" : "#F5F7FB");
-        muted = Color.parseColor(day ? "#3D4452" : "#C3CAD8");
-        border = Color.parseColor(day ? "#FFFFFFFF" : "#40FFFFFF");
+        bg = Color.parseColor(day ? "#FFFFFF" : "#0B0E14");
+        card = Color.parseColor(day ? "#F2FFFFFF" : "#33FFFFFF");
+        text = Color.parseColor(day ? "#000000" : "#FFFFFF");
+        muted = Color.parseColor(day ? "#2A303C" : "#DDE3EE");
+        border = Color.parseColor(day ? "#FFD3DBEA" : "#59FFFFFF");
         int style = prefs.getInt("accent", 0);
         String[] dark = {"#2F63D6", "#006F61", "#386438", "#714A17"};
         String[] light = {"#8FB6FF", "#56DDC2", "#A7DE91", "#FFCE83"};
@@ -479,7 +479,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         // The cover fills the card; song, progress and buttons sit on its darkened lower half.
         FrameLayout music = new FrameLayout(this);
         GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {Color.parseColor("#3E5FD8"), Color.parseColor("#8A4FD0")});
+                new int[] {Color.parseColor("#5B82FF"), Color.parseColor("#B070FF")});
         back.setCornerRadius(dp(32));
         music.setBackground(back);
         music.setClipToOutline(true);
@@ -496,7 +496,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.addView(songArt, new FrameLayout.LayoutParams(-1, -1));
         View shade = new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0x00000000, 0x33000000, 0xB3000000, 0xE6000000}));
+                new int[] {0x00000000, 0x00000000, 0x99000000, 0xD9000000}));
         music.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout words = new LinearLayout(this);
@@ -748,7 +748,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         banner.setGravity(Gravity.CENTER_VERTICAL);
         banner.setPadding(dp(16), dp(12), dp(12), dp(12));
         int solid = Color.parseColor(isDay() ? "#FFFFFF" : "#242A38");
-        banner.setBackground(rounded(solid, Color.parseColor("#CC3B55"), 30));
+        banner.setBackground(rounded(solid, Color.parseColor("#EA3350"), 30));
         banner.setElevation(dp(12));
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(badge("health"));
@@ -997,13 +997,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private Drawable badge(String icon) {
         String color;
         switch (icon) {
-            case "phone": color = "#1F8F55"; break;
-            case "connect": color = "#2F63D6"; break;
-            case "iphone": color = "#56678C"; break;
-            case "radio": color = "#D4641F"; break;
-            case "camera": color = "#7450CC"; break;
-            case "health": color = "#CC3B55"; break;
-            default: color = "#525F76";
+            case "phone": color = "#16A85A"; break;
+            case "connect": color = "#2D6BFF"; break;
+            case "iphone": color = "#5B78B8"; break;
+            case "radio": color = "#F0701A"; break;
+            case "camera": color = "#8052F0"; break;
+            case "health": color = "#EA3350"; break;
+            default: color = "#5C6E90";
         }
         GradientDrawable back = rounded(Color.parseColor(color), Color.parseColor(color), 20);
         LayerDrawable layers = new LayerDrawable(new Drawable[] {back, new LineIcon(icon, Color.WHITE, dp(32))});
@@ -1015,12 +1015,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
     /** Soft colour glows behind the glass; drawn once, nothing animates. */
     private LayerDrawable wallpaper(boolean day) {
         GradientDrawable base = new GradientDrawable(GradientDrawable.Orientation.TL_BR, day
-                ? new int[] {Color.parseColor("#E6EAF6"), Color.parseColor("#E9E3F7")}
+                ? new int[] {Color.parseColor("#FFFFFF"), Color.parseColor("#FBF9FF")}
                 : new int[] {Color.parseColor("#0B0E14"), Color.parseColor("#141022")});
         return new LayerDrawable(new Drawable[] {base,
-                glow(day ? "#8FB4FF" : "#553A6FE0", 0.08f, 0.85f),
-                glow(day ? "#C9A6F5" : "#558A55D0", 0.88f, 0.18f),
-                glow(day ? "#9FE0D0" : "#40208C7A", 0.60f, 1.0f)});
+                glow(day ? "#D3E1FF" : "#553A6FE0", 0.08f, 0.85f),
+                glow(day ? "#EADCFF" : "#558A55D0", 0.88f, 0.18f),
+                glow(day ? "#D6F5EC" : "#40208C7A", 0.60f, 1.0f)});
     }
 
     private GradientDrawable glow(String color, float x, float y) {
