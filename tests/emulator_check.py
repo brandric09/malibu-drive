@@ -122,6 +122,10 @@ for k in range(5): adb("emu", "geo", "fix", str(-89.99 + .002 * k), "38.215"); t
 time.sleep(4); shot("drove")
 if before == pixels().crop((40, 90, 540, 300)).tobytes(): fails.append("street map does not follow the car")
 tap("Day"); time.sleep(3); shot("nightmap"); tap("Night"); time.sleep(3)
+adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 2 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr' --es estimated_arrival '6:45PM'"); time.sleep(2)
+want("→  0.3 mi", "turn on street map"); want("Turn right onto Red Bud Dr\nArrive 6:45PM", "road on street map"); shot("streetturn")
+adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected"); time.sleep(2)
+want("Navigate  ›", "street map after the route")
 # Full screen: bars hidden, a swipe shows them, they leave again.
 def bar(): 
     m = re.search(r"type=ITYPE_STATUS_BAR[^\n]*?visible=(\w+)", adb("shell", "dumpsys", "window", "displays")); return m and m[1]

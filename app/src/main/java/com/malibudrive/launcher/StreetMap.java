@@ -64,9 +64,9 @@ final class StreetMap extends View {
         this.day = day;
         this.onReady = onReady;
         unit = getResources().getDisplayMetrics().density;
-        // Night: light and dark swapped, colours kept, slightly dimmed.
+        // Night: light and dark swapped, with more contrast so the streets stand out.
         if (!day) ground.setColorFilter(new ColorMatrixColorFilter(new float[] {
-                0.49f, -1.21f, -0.12f, 0, 225, -0.36f, -0.36f, -0.12f, 0, 225, -0.36f, -1.21f, 0.73f, 0, 225, 0, 0, 0, 1, 0}));
+                0.30f, -2.22f, -0.28f, 0, 575, -0.80f, -1.12f, -0.28f, 0, 581, -0.80f, -2.22f, 0.82f, 0, 593, 0, 0, 0, 1, 0}));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
