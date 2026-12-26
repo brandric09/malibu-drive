@@ -32,6 +32,27 @@ final class HeadunitRoute {
                 trip.length() == 0 ? "Android Auto" : trip.toString());
     }
 
+    /** The "connected" field of Open Headunit's state reply, or null when it did not answer. */
+    static Boolean connected(String reply) {
+        if (reply == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"connected\"\\s*:\\s*(true|false)").matcher(reply);
+        return m.find() ? Boolean.valueOf(m.group(1)) : null;
+    }
+
+    /** Why a session ended, in plain words; empty while one is running. */
+    static String ended(String state, String reason) {
+        if (!"disconnected".equals(state) && !"failed".equals(state)) return "";
+        switch (reason == null ? "" : reason) {
+            case "user_exit": return "Android Auto was closed";
+            case "link_lost": return "The phone's connection dropped";
+            case "phone_left": return "The phone ended Android Auto";
+            case "handshake_failed": return "The phone refused the connection";
+            case "peer_silent": return "The phone stopped answering";
+            case "connect_failed": return "The phone could not be reached";
+            default: return "Android Auto stopped";
+        }
+    }
+
     private static String arrow(int event, int side) {
         boolean left = side == 1, right = side == 2;
         if (event == 19) return "◉";

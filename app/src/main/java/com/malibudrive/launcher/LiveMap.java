@@ -34,6 +34,7 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         super(context);
         this.onChange = onChange;
         setOpaque(false);
+        setAlpha(0.01f);   // some radios paint an empty video surface black
         setSurfaceTextureListener(this);
     }
 

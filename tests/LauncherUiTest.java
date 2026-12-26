@@ -268,6 +268,15 @@ public class LauncherUiTest {
         }
     }
 
+    @Test public void openHeadunitStateReply() {
+        assertEquals(Boolean.TRUE, HeadunitRoute.connected("{\"action\":\"x\",\"connected\":true,\"ok\":true}"));
+        assertEquals(Boolean.FALSE, HeadunitRoute.connected("{\"connected\": false}"));
+        assertNull(HeadunitRoute.connected(null));
+        assertNull(HeadunitRoute.connected("{}"));
+        assertEquals("The phone's connection dropped", HeadunitRoute.ended("disconnected", "link_lost"));
+        assertEquals("", HeadunitRoute.ended("projecting", ""));
+    }
+
     @Test public void openHeadunitDirections() {
         HeadunitRoute r = HeadunitRoute.of(4, 2, "Turn", 480, "Main St", "5:30 PM", 720, 6500, "725 Circle Dr");
         assertEquals("→", r.arrow);

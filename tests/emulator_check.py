@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.radio"
+PKG = "com.malibudrive.drive"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -90,7 +90,11 @@ want("Navigate  ›", "normal screen after disconnect")
 # Android Auto connected but nothing shared: the cards must say so.
 adb("shell", "am", "force-stop", "test.nonda.fakecar"); print(adb("install", "-r", "build/fakecar/hu.apk").strip())
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main"); time.sleep(3)
-start(); time.sleep(4); want("Map is off: pick Network stream, then reconnect", "map reason")
+start(); time.sleep(5); want("Phone not connected", "stand-in says no phone"); want("Phone is not on Android Auto", "map reason, no phone")
+adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected --es reason link_lost"); time.sleep(2)
+want("The phone's connection dropped", "why it ended"); shot("nophone")
+adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true"); time.sleep(3)
+start(); time.sleep(5); want("Map is off: pick Network stream, then reconnect", "map reason")
 want("Connected. No song sent yet", "song reason"); shot("why")
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.

@@ -9,9 +9,11 @@ import android.widget.TextView;
 /** Test only: plays a pretend song and posts a pretend car alert. Never shipped. */
 public final class Main extends Activity {
     static MediaSession session;
+    public static boolean connected;
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         TextView t = new TextView(this); t.setText("Fake car app"); setContentView(t);
+        connected = getIntent().getBooleanExtra("connected", false);
         if (session != null) return;
         boolean hu = getPackageName().startsWith("com.andrerinas");
         session = new MediaSession(getApplicationContext(), "fake");
@@ -22,7 +24,7 @@ public final class Main extends Activity {
         android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
         art.eraseColor(0xFFE0703A);
         session.setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, hu ? "Video" : "Test Song With A Long Name")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, hu ? "Android Auto" : "Test Song With A Long Name")
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, hu ? "Connected" : "Test Artist")
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).build());
         state(PlaybackState.STATE_PLAYING);

@@ -130,6 +130,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         @Override public void onReceive(Context context, Intent i) {
             if (HeadunitRoute.SESSION.equals(i.getAction())) {
                 String state = i.getStringExtra("state");
+                headunitConnected = "connected".equals(state) || "projecting".equals(state);
+                headunitReason = HeadunitRoute.ended(state, i.getStringExtra("reason"));
+                if (resumed) showSong();
                 if (!"disconnected".equals(state) && !"failed".equals(state)) return;
                 MediaAccess.route = null;
             } else {
@@ -151,6 +154,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         applyWindowBrightness();
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
+        handler.removeCallbacks(askHeadunit);
+        handler.postDelayed(askHeadunit, 300);
         autoCheckCar();
         if (liveMap != null) liveMap.setAllowed(true);
         watchMusic();
@@ -168,6 +173,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         MediaAccess.onAlert = null;
         MediaAccess.onNav = null;
         handler.removeCallbacks(clockTick);
+        handler.removeCallbacks(askHeadunit);
         if (sensorManager != null) sensorManager.unregisterListener(this);
         if (obdReader != null) { obdReader.cancel(); obdReader = null; }
         if (obdDialog != null) { obdDialog.dismiss(); obdDialog = null; }
@@ -481,6 +487,35 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private LinearLayout routeCard;
     private LiveMap liveMap;
 
+    /** Null until Open Headunit has answered. Its media card says "Connected" even with no phone. */
+    private static Boolean headunitConnected;
+    private static String headunitReason = "";
+
+    private boolean headunitRunning() {
+        return player != null && HeadunitRoute.PACKAGE.equals(player.getPackageName());
+    }
+
+    /** Asks Open Headunit whether a phone is really connected, while its card is on the home screen. */
+    private final Runnable askHeadunit = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (!resumed) return;
+            handler.postDelayed(this, 4000);
+            if (!headunitRunning()) return;
+            Intent ask = new Intent("com.andrerinas.openheadunit.ACTION_QUERY_STATE")
+                    .setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.automation.AutomationReceiver");
+            sendOrderedBroadcast(ask, null, new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) {
+                    Boolean now = HeadunitRoute.connected(getResultData());
+                    if (now == null || now.equals(headunitConnected)) return;
+                    headunitConnected = now;
+                    if (now) headunitReason = "";
+                    if (resumed) showSong();
+                }
+            }, handler, -1, null, null);
+        }
+    };
+
     private void showRoute() {
         if (navTitle == null || routeCard == null) return;
         HeadunitRoute route = MediaAccess.route;
@@ -504,9 +539,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
         boolean routing = MediaAccess.navTitle != null;
         navTitle.setText(routing ? MediaAccess.navTitle : "Navigate  ›");
-        // While Android Auto is connected, say what the map is waiting for.
-        String why = liveMap == null || player == null || !HeadunitRoute.PACKAGE.equals(player.getPackageName())
-                ? "" : liveMap.status();
+        // Say what the map is waiting for: first the phone, then the map itself.
+        String why = liveMap == null || !headunitRunning() || headunitConnected == null ? ""
+                : headunitConnected ? liveMap.status() : "Phone is not on Android Auto";
         navText.setText(routing ? MediaAccess.navText : why.isEmpty() ? "Open your maps app" : why);
     }
 
@@ -577,7 +612,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -649,9 +684,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
         String artist = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_ARTIST);
         boolean known = title != null && !title.trim().isEmpty();
         // Open Headunit's stand-in text while its song sharing is off.
-        if (known && player.getPackageName().equals(HeadunitRoute.PACKAGE) && "Video".equals(title) && "Connected".equals(artist)) {
-            title = "Android Auto";
-            artist = "Connected. No song sent yet";
+        if (known && headunitRunning() && "Connected".equals(artist) && ("Android Auto".equals(title) || "Video".equals(title))) {
+            boolean off = headunitConnected != null && !headunitConnected;
+            title = off ? "Phone not connected" : "Android Auto";
+            artist = headunitConnected == null ? "Checking..." : !off ? "Connected. No song sent yet"
+                    : headunitReason.isEmpty() ? "Tap Android Auto to connect" : headunitReason;
         }
         android.graphics.Bitmap cover = !known ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
@@ -829,7 +866,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 0.6",
+            setting(page, "Uninstall Malibu Drive", "This is version 0.7",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
