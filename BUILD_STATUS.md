@@ -185,3 +185,11 @@ ADDED: map and music cards say what is missing while Android Auto is connected. 
 EVIDENCE: 25 screen tests; emulator with the stream in Open Headunit's order; reason texts checked with a stand-in Open Headunit.
 OPEN: the cause on the owner's radio is NOT confirmed. The song problem has no fix in 0.6, only a clearer message.
 NEXT: photo of the 0.6 home screen with Android Auto connected; the map card text decides the next step.
+
+## Checkpoint 2026-12-26 01:05 CST: 0.7
+OWNER PHOTO (0.6, 00:30): "Map is off", music card "Android Auto / Connected", play symbol stopped, map card black.
+FOUND: Open Headunit's media card says "Android Auto / Connected" from service start, before any phone connects. Confirmed with the real 4.2.2 on an emulator (its state reply says connected=false). A live session normally shows as playing. LIKELY, not proven: no live Open Headunit session while the home screen was showing.
+BASELINE: 42171ba, run 51911231858 = success; release "latest" updated from it (0.7-test, package com.malibudrive.drive).
+CHANGES: asks Open Headunit for its real connection state and shows it with the reason a session ended; empty map surface kept transparent so it cannot cover the card in black; map button sizes to its message.
+EVIDENCE: 26 screen tests; emulator pass; real Open Headunit 4.2.2 check (run 51910521147).
+NEXT: owner installs 0.7, connects through the Android Auto button, leaves with the Home icon only, sends a photo.
