@@ -193,3 +193,11 @@ BASELINE: 42171ba, run 51911231858 = success; release "latest" updated from it (
 CHANGES: asks Open Headunit for its real connection state and shows it with the reason a session ended; empty map surface kept transparent so it cannot cover the card in black; map button sizes to its message.
 EVIDENCE: 26 screen tests; emulator pass; real Open Headunit 4.2.2 check (run 51910521147).
 NEXT: owner installs 0.7, connects through the Android Auto button, leaves with the Home icon only, sends a photo.
+
+## Checkpoint 2026-12-26 10:35 CST: 0.8
+OWNER VIDEO/PHOTOS (0.7): phone IS connected through Open Headunit (the 0.7 "not connected" theory was wrong). Song shown at 10:11, missing again at 10:18. Live map never shown: port 5000 refuses while connected.
+FOUND by reading Open Headunit 4.2.2 (not proven on the radio): on connecting, it writes its stand-in text over song info that may already have arrived, and waits for the next song. Its song notification is not affected.
+BASELINE: ec6077a, run 51974312030 = success; release "latest" updated from it (0.8-test, package com.malibudrive.auto).
+CHANGES: song, artist, cover and play state fall back to that notification. Map text now "No live map from the phone yet".
+OPEN: live map. Either the second screen setting is off, or the phone never opens the second display. Waiting for a photo of Open Headunit's Displays page.
+PENDING OWNER APPROVAL: one permanent signing key as a private GitHub secret, so updates install over the old copy and keep its switches.
