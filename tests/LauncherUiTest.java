@@ -292,7 +292,7 @@ public class LauncherUiTest {
     @Test public void coverNeedsTheSameSongAndArtist() throws Exception {
         String reply = "{\"results\":[{\"trackName\":\"Thug\",\"artistName\":\"Somebody Else\",\"artworkUrl100\":\"https://a/100x100bb.jpg\"},"
                 + "{\"trackName\":\"Thug (feat. A)\",\"artistName\":\"Slim Thug & B\",\"artworkUrl100\":\"https://b/100x100bb.jpg\"}]}";
-        assertEquals("https://b/600x600bb.jpg", Covers.pick(reply, "Thug", "Slim Thug"));
+        assertEquals("https://b/400x400bb.jpg", Covers.pick(reply, "Thug", "Slim Thug"));
         assertNull(Covers.pick(reply, "Thugs", "Slim Thug"));
         assertNull(Covers.pick(reply, "Thug", "Slim"  + "mer"));
         assertEquals("wasted", Covers.clean("Wasted (feat. Plies)"));
@@ -335,6 +335,19 @@ public class LauncherUiTest {
         assertNull(Shadows.shadowOf(activity).getNextStartedActivity());
         activity.onBackPressed();
         assertNull(find("Play a song on your phone"));
+    }
+
+    @Test public void secondCoverSourceNeedsTheSameSong() throws Exception {
+        String reply = "{\"data\":[{\"title\":\"Surf Swag\",\"artist\":{\"name\":\"Someone\"},\"album\":{\"cover_big\":\"https://x/1.jpg\"}},"
+                + "{\"title\":\"Surf Swag (feat. A)\",\"artist\":{\"name\":\"Lil Wayne\"},\"album\":{\"cover_big\":\"https://x/2.jpg\"}}]}";
+        assertEquals("https://x/2.jpg", Covers.pickDeezer(reply, "Surf Swag", "Lil Wayne"));
+        assertNull(Covers.pickDeezer("{\"error\":{}}", "Surf Swag", "Lil Wayne"));
+        assertFalse(Net.known("dzcdn.net.example.com"));
+    }
+
+    @Test public void offlineGpsIsOffered() {
+        tap("Settings"); tap("Phone & maps"); tap("Offline GPS");
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
     }
 
     @Test public void mapTurnsTheShortWay() {

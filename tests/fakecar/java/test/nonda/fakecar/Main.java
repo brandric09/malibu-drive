@@ -17,6 +17,20 @@ public final class Main extends Activity {
             // The notification Open Headunit 4.2.2 posts, while its media card shows only the stand-in.
             NotificationManager m = getSystemService(NotificationManager.class);
             m.createNotificationChannel(new NotificationChannel("media_v2", "m", NotificationManager.IMPORTANCE_LOW));
+            // Some phones send an empty picture first and the real cover a moment later.
+            if (getIntent().getBooleanExtra("late", false)) {
+                android.graphics.Bitmap first = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
+                first.eraseColor(0xFF000000);
+                PendingIntent no = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);
+                android.os.Handler later = new android.os.Handler(getMainLooper());
+                for (int i = 0; i < 2; i++) {
+                    if (i == 1) { first = first.copy(android.graphics.Bitmap.Config.ARGB_8888, true); paintCover(first, 0xFFF0C020, 0xFFE02060); }
+                    Notification note = new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
+                            .setContentTitle("Late Cover Song").setContentText("Nobody Known 77").setSubText("00:10 / 03:00").setOngoing(true)
+                            .setStyle(new Notification.BigPictureStyle().bigPicture(first)).addAction(0, "Previous", no).addAction(0, "Pause", no).addAction(0, "Next", no).build();
+                    later.postDelayed(() -> m.notify(2, note), i * 9000);
+                }
+            }
             PendingIntent none = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
             paintCover(pic, 0xFF0B4F6C, 0xFF2AA876);

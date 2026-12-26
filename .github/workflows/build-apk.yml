@@ -37,6 +37,7 @@ jobs:
           profile: Nexus 7   # big enough for the real 1024x600 override
           script: python3 -m pip install -q pillow && python3 tests/emulator_check.py build/Malibu_Drive_TEST.apk
       - name: Direct APK download (only after every check passed)
+        if: ${{ !contains(github.event.head_commit.message, '[no release]') }}
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cp build/Malibu_Drive_TEST.apk Malibu_Drive.apk

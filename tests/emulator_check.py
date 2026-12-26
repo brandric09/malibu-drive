@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home4"
+PKG = "com.malibudrive.home5"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -45,10 +45,12 @@ def shot(name):
     print("SHOT", name, base64.b64encode(out.getvalue()).decode())
 # Run every check with song-name access switched on, as the owner will have it.
 adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
+adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(1.2); shot("intro1"); time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
 start(); print("HOME", focus(), texts()); shot("home")
 start(); tap("All apps"); shot("apps")
 # Force day for one picture, then put automatic-by-clock behaviour back by reinstalling data.
 start(); tap("Night"); shot("day"); adb("shell", "pm", "clear", PKG)
+adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(6)
 adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
 for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"], ["Phone"], ["Android Auto"], ["iPhone"], ["Radio"], ["Camera"],
              ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
@@ -164,12 +166,16 @@ adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " 
 want("The phone's connection dropped", "why it ended"); shot("nophone")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true"); time.sleep(3)
-start(); time.sleep(6); want("Show your phone's map here?", "map setup"); shot("setup"); tap("Later")
+start(); time.sleep(6); want("Show your route here", "map setup"); shot("setup"); tap("Later")
 print("LAST", [t for t in texts() if "Last played" in t or "Press play" in t])
 if not any("Last played" in t or "Press play" in t for t in texts()): fails.append("song reason"); shot("why")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true"); time.sleep(3)
 start(); time.sleep(6); tap("Later"); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
+adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
+adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "late", "true"); time.sleep(1)
+start(); time.sleep(3); want("Late Cover Song", "song with a late cover"); time.sleep(12); q = pixels().getpixel((640, 120)); print("LATE", q); shot("late")
+if not (q[0] > 180 and q[2] < 110): fails.append(f"the phone's later cover was ignored: {q}")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "bare", "true"); time.sleep(3)
 start(); time.sleep(12); want("Hurricane Chris", "bare song"); want("Ⅱ", "heard music counts as playing"); shot("bare")

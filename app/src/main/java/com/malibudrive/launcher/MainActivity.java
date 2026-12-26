@@ -129,8 +129,18 @@ public final class MainActivity extends Activity implements SensorEventListener 
         android.content.IntentFilter shared = new android.content.IntentFilter(HeadunitRoute.NAVIGATION);
         shared.addAction(HeadunitRoute.SESSION);
         registerReceiver(headunit, shared);
+        android.content.IntentFilter power = new android.content.IntentFilter(Intent.ACTION_SCREEN_ON);
+        power.addAction(Intent.ACTION_SCREEN_OFF);
+        registerReceiver(screenPower, power);
         showHome();
     }
+
+    private final android.content.BroadcastReceiver screenPower = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent i) {
+            Intro.screen(Intent.ACTION_SCREEN_ON.equals(i.getAction()));
+            if (resumed && Intro.due(MainActivity.this, prefs)) Intro.play(MainActivity.this);
+        }
+    };
 
     private final android.content.BroadcastReceiver headunit = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent i) {
@@ -175,6 +185,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         MediaAccess.onSong = this::showSong;
         showRoute();
         showAlert();
+        if (Intro.due(this, prefs)) Intro.play(this);
         offerOldRemoval();
     }
 
@@ -225,6 +236,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override protected void onDestroy() {
         unregisterReceiver(headunit);
+        unregisterReceiver(screenPower);
         outside.close();
         if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
         super.onDestroy();
@@ -471,7 +483,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
         navigation.setOnClickListener(v -> {
             // No internet, but the phone has a map: say how to show it.
-            if (streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
+            if (needsSetup() || streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
+            if (!phoneOn() && streets.blank() && openOffline()) return;
             // While the phone is connected, its own map is the maps app.
             if (phoneOn() && launchPackage(HeadunitRoute.PACKAGE)) return;
             if ((MediaAccess.route != null || liveMap.isLive()) && launchPackage(HeadunitRoute.PACKAGE)) return;
@@ -566,6 +579,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             handler.postDelayed(this, 4000);
             if (!headunitRunning()) return;
             if (songFromNotice && soundOn != sound()) showSong();
+            if (coverless) showSong();
             offerDirections();
             Intent ask = new Intent("com.andrerinas.openheadunit.ACTION_QUERY_STATE")
                     .setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.automation.AutomationReceiver");
@@ -602,12 +616,50 @@ public final class MainActivity extends Activity implements SensorEventListener 
         directionsHelp();
     }
 
+    /** Android Auto is on, but neither its map nor its directions have ever reached this app. */
+    private boolean needsSetup() {
+        return phoneOn() && MediaAccess.route == null && !(liveMap != null && liveMap.isLive())
+                && !prefs.getBoolean("directions_seen", false) && !prefs.getBoolean("live_seen", false);
+    }
+
+    /** What the phone is really sending, in one place, so one photo of it is enough to find a fault. */
+    private String phoneCheck() {
+        String map = liveMap != null && liveMap.isLive() ? "working" : liveMap == null || liveMap.status().isEmpty() ? "not checked yet"
+                : liveMap.status().startsWith("No live map") ? "off, or not reconnected since" : liveMap.status();
+        return "Android Auto: " + (phoneOn() ? "connected" : "not connected") + "\nPhone's map: " + map
+                + "\nDirections: " + (MediaAccess.route != null ? "working" : prefs.getBoolean("directions_seen", false) ? "received before" : "never received")
+                + "\nSong picture: " + MediaAccess.sent;
+    }
+
+    private static final String[] OFFLINE_GPS = {"com.here.app.maps", "app.organicmaps", "app.organicmaps.web", "app.comaps", "net.osmand"};
+
+    private boolean openOffline() {
+        for (String app : OFFLINE_GPS) if (launchPackage(app)) return true;
+        return false;
+    }
+
+    private void offlineHelp() {
+        String found = null;
+        for (String app : OFFLINE_GPS) if (found == null && getPackageManager().getLaunchIntentForPackage(app) != null) found = app;
+        boolean here = "com.here.app.maps".equals(found);
+        AlertDialog.Builder d = dialog().setTitle("Offline GPS").setMessage(found == null
+                ? "Organic Maps is free, has no ads, and gives directions with no internet.\n\nInstall it, then download your states in it once, while the radio is online."
+                : "Do this once, while the radio is online and you are parked:\n\n1. Open " + (here ? "HERE WeGo" : "the maps app")
+                + "\n2. Open its menu and choose to download maps\n3. Pick United States, then your states\n\n"
+                + "After that it gives directions with no internet. Navigate opens it by itself when there is no signal.");
+        d.setPositiveButton(found == null ? "Get Organic Maps" : "Open it", (x, w) -> {
+            if (openOffline()) return;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=app.organicmaps"))); }
+            catch (ActivityNotFoundException | SecurityException e) { toast("Open the Play Store and search for Organic Maps."); }
+        }).setNegativeButton("Close", null).show();
+    }
+
     private void directionsHelp() {
-        dialog().setTitle("Show your phone's map here?")
-                .setMessage("Works without a hotspot. Do this once, while parked, in Open Headunit's Settings:\n\n"
-                        + "Map: Graphics > Displays > Second Android Auto screen > Network stream\n\n"
-                        + "Directions: Advanced > Navigation > Share navigation with apps > Malibu Drive > OK > Save\n\n"
-                        + "Then disconnect Android Auto and connect it again.")
+        dialog().setTitle("Show your route here")
+                .setMessage("Works without a hotspot. While parked, in Open Headunit's Settings:\n\n"
+                        + "1. Graphics > Displays > Second Android Auto screen > Network stream\n"
+                        + "2. Advanced > Navigation > Share navigation with apps > Malibu Drive > OK > Save\n"
+                        + "3. Disconnect Android Auto and connect it again\n\nRight now\n" + phoneCheck())
                 .setPositiveButton("Open Headunit", (d, w) -> launchPackage(HeadunitRoute.PACKAGE))
                 .setNegativeButton("Later", null).show();
     }
@@ -683,8 +735,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
             return;
         }
         boolean routing = MediaAccess.navTitle != null;
-        navTitle.setText(routing ? MediaAccess.navTitle : "Navigate  ›");
-        navText.setText(routing ? MediaAccess.navText : "Open your maps app");
+        boolean setUp = !routing && needsSetup();
+        navTitle.setText(routing ? MediaAccess.navTitle : setUp ? "Show my route  ›" : "Navigate  ›");
+        navText.setText(routing ? MediaAccess.navText : setUp ? "Tap for the one-time setup" : "Open your maps app");
     }
 
     private static final int REQ_LOCATION = 73;
@@ -722,7 +775,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 : w.words() + ", " + w.temp + "°, feels like " + w.feels + "°\nHigh " + w.high + "°, low " + w.low
                 + "°\nChance of rain or snow " + w.rain + "%\nWind " + w.wind + " mph\n\nUpdated "
                 + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(w.at));
-        message(town, body + "\n\nWeather: Open-Meteo. Towns: GeoNames. Map: OpenStreetMap, OSRM. Missing covers: Apple Music search.");
+        message(town, body + "\n\nWeather: Open-Meteo. Towns: GeoNames. Map: OpenStreetMap, OSRM. Missing covers: Apple Music and Deezer.");
     }
 
     private void openCarHealth() {
@@ -792,7 +845,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -897,6 +950,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         songFromNotice = fromNotice;
         // Neither sent one: look it up by name.
         if (cover == null && real) cover = Covers.get(this, title, by, () -> { if (resumed) showSong(); });
+        coverless = real && cover == null;
         soundOn = fromNotice && sound();
         if (cover != null) {
             songArt.setPadding(0, 0, 0, 0);
@@ -1046,7 +1100,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
     };
 
-    private boolean soundOn;
+    private boolean soundOn, coverless;
 
     private boolean sound() {
         AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
@@ -1219,10 +1273,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 1.2",
+            setting(page, "Uninstall Malibu Drive", "This is version 1.3",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
+            setting(page, "Start-up animation", prefs.getBoolean("intro", true) ? "Plays when the car starts" : "Off", v ->
+                    dialog().setTitle("Start-up animation").setItems(new String[] {"Play it now", prefs.getBoolean("intro", true) ? "Turn it off" : "Turn it on"}, (d, which) -> {
+                        if (which == 0) Intro.play(this);
+                        else { prefs.edit().putBoolean("intro", !prefs.getBoolean("intro", true)).apply(); showSettings(); }
+                    }).show());
             setting(page, "Day and night mode", modeDescription(), v -> chooseThemeFromSettings());
             setting(page, "Accent color", accentName(), v -> chooseAccent());
             boolean control = prefs.getBoolean("brightness_control", true);
@@ -1246,7 +1305,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         } else if (settingsTab == 2) {
             section(page, "PHONE");
             setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
-            setting(page, "Phone's map on the home screen", "How to turn it on. Works without a hotspot", v -> directionsHelp());
+            setting(page, "Route and map from your phone", "Setup, and a check of what the phone sends", v -> directionsHelp());
+            setting(page, "Offline GPS", "Directions with no internet at all", v -> offlineHelp());
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
             page.addView(note("Use the Android Auto or iPhone button on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
             section(page, "MUSIC AND CAR ALERTS");
@@ -1397,11 +1457,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
         chooseColors(isDay());
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(10), dp(16), 0);
+        root.setPadding(dp(16), dp(10), dp(16), dp(14));
         root.setBackground(wallpaper(isDay()));
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label(appsTitle, 24, text, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        header.addView(label(appsTitle, 32, text, true), new LinearLayout.LayoutParams(0, dp(48), 1));
         TextView back = pill(appsFromSettings ? "Back" : "Home", "apps");
         back.setOnClickListener(v -> closeApps());
         header.addView(back, new LinearLayout.LayoutParams(dp(120), dp(44)));
@@ -1416,9 +1476,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
         GridView grid = new GridView(this);
         grid.setNumColumns(6);
-        grid.setHorizontalSpacing(dp(12));
-        grid.setVerticalSpacing(dp(12));
-        grid.setPadding(0, dp(12), 0, dp(12));
+        grid.setVerticalSpacing(dp(10));
+        grid.setPadding(dp(14), dp(20), dp(14), dp(20));
+        grid.setBackground(surface(32));
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
         grid.setClipToPadding(false);
         grid.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return entries.size(); }
@@ -1428,17 +1490,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 TextView cell = old instanceof TextView ? (TextView) old : button("", false);
                 AppEntry app = entries.get(i);
                 if (app.icon == null) {
-                    app.icon = app.info.loadIcon(getPackageManager());
-                    if (app.icon != null) app.icon.setBounds(0, 0, dp(64), dp(64));
+                    Drawable own = app.info.loadIcon(getPackageManager());
+                    if (own != null) app.icon = new android.graphics.drawable.BitmapDrawable(getResources(), AppIcon.of(own, dp(84)));
+                    if (app.icon != null) app.icon.setBounds(0, 0, dp(84), dp(84));
                 }
                 cell.setText(app.label);
-                cell.setTextSize(15);
+                cell.setTextSize(16);
                 cell.setClickable(false);
-                cell.setBackground(surface(20));
+                cell.setBackgroundColor(Color.TRANSPARENT);
+                cell.setSingleLine(true);
+                cell.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 cell.setCompoundDrawables(null, app.icon, null, null);
                 cell.setCompoundDrawablePadding(dp(8));
-                cell.setPadding(dp(4), dp(18), dp(4), dp(12));
-                cell.setLayoutParams(new AbsListView.LayoutParams(-1, dp(136)));
+                cell.setPadding(dp(4), dp(8), dp(4), dp(4));
+                cell.setLayoutParams(new AbsListView.LayoutParams(-1, dp(138)));
                 return cell;
             }
         });
