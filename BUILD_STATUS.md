@@ -167,3 +167,12 @@ CHANGES: package is now com.malibudrive.home, so it installs beside the old one 
 EVIDENCE: 23 screen tests; emulator end to end using Open Headunit's documented broadcast, a stand-in player, and removal of a stand-in old version.
 NOT VERIFIED ON THE RADIO: real song and directions from Open Headunit.
 NEXT: owner installs, turns on "AA now playing on media session" and "Share navigation with apps" in Open Headunit.
+
+## Checkpoint 2026-12-25 20:45 CST: live Android Auto map
+BASELINE: 53f7361, run 51883389511 = success; release "latest" updated from it (0.5-test).
+CHANGES: LiveMap plays Open Headunit's second-screen H.264 stream from 127.0.0.1:5000 inside the map card, only while the home screen is in front; next turn sits on top; normal card returns when the stream ends. INTERNET permission added for that one local address (checked by manifest_check.py).
+CRASH: one earlier emulator run (867d607) crashed once on the main thread, no trace kept. Suspected cause: notification access withdrawn while connecting; guarded. Not seen in the two full runs since, including 25 rapid restarts.
+EVIDENCE: 24 screen tests; emulator end to end with a sample stream: shown, survives Settings, clears on stop.
+NOT VERIFIED ON THE RADIO: whether the phone keeps sending the second map while Android Auto is behind the home screen; decoder load; song names.
+OWNER SETUP in Open Headunit: Graphics > Displays > Second Android Auto screen > Network stream. Advanced > Audio > AA now playing on media session.
+NOTE: each build has its own signing key, so the installed copy must be uninstalled first (Settings > Screen > Uninstall Malibu Drive).
