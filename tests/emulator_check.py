@@ -93,6 +93,7 @@ adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.non
 start(); time.sleep(5); want("Phone not connected", "stand-in says no phone"); want("Phone is not on Android Auto", "map reason, no phone")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected --es reason link_lost"); time.sleep(2)
 want("The phone's connection dropped", "why it ended"); shot("nophone")
+adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true"); time.sleep(3)
 start(); time.sleep(5); want("Map is off: pick Network stream, then reconnect", "map reason")
 want("Connected. No song sent yet", "song reason"); shot("why")

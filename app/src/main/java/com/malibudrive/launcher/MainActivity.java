@@ -374,8 +374,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         int onAccent = day ? Color.WHITE : Color.parseColor("#0B1A30");
         navTitle = label("", 24, onAccent, true);
         navText = label("", 14, onAccent, false);
-        navLabel.addView(navTitle);
-        navLabel.addView(navText);
+        // Sized by their own text, so the button grows when the message changes.
+        navLabel.addView(navTitle, new LinearLayout.LayoutParams(-2, -2));
+        navLabel.addView(navText, new LinearLayout.LayoutParams(-2, -2));
         FrameLayout.LayoutParams navTextLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         navTextLp.setMargins(dp(14), 0, dp(14), dp(14));
         navigation.addView(navLabel, navTextLp);
