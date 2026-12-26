@@ -76,7 +76,7 @@ def bar_picture():
     from PIL import Image
     import io
     raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
-    return Image.open(io.BytesIO(raw)).convert("RGB").crop((600, 290, 1000, 345)).tobytes()
+    return Image.open(io.BytesIO(raw)).convert("RGB").crop((600, 340, 1000, 385)).tobytes()
 b1 = bar_picture(); time.sleep(3)
 if b1 == bar_picture(): fails.append("song time does not move")
 want("Check engine light", "alert"); want("P0420 found", "alert text")
@@ -115,12 +115,13 @@ def pixels():
     raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
     return Image.open(io.BytesIO(raw)).convert("RGB")
 # Real streets have many colours; the empty card has only its background and one line of text.
-colours = len(set(pixels().crop((40, 90, 540, 300)).getdata())); print("STREETS", colours)
+colours = len(pixels().crop((40, 90, 540, 300)).getcolors(1 << 20)); print("STREETS", colours)
 if colours < 150: fails.append(f"street map not drawn: {colours} colours")
 before = pixels().crop((40, 90, 540, 300)).tobytes()
 for k in range(5): adb("emu", "geo", "fix", str(-89.99 + .002 * k), "38.215"); time.sleep(2)
 time.sleep(4); shot("drove")
 if before == pixels().crop((40, 90, 540, 300)).tobytes(): fails.append("street map does not follow the car")
+tap("Day"); time.sleep(3); shot("nightmap"); tap("Night"); time.sleep(3)
 # Full screen: bars hidden, a swipe shows them, they leave again.
 def bar(): 
     m = re.search(r"type=ITYPE_STATUS_BAR[^\n]*?visible=(\w+)", adb("shell", "dumpsys", "window", "displays")); return m and m[1]
@@ -129,7 +130,10 @@ b = pixels(); time.sleep(6); c = pixels(); shot("fullagain")
 top = lambda p: p.crop((0, 0, 200, 14)).tobytes()
 if top(a) == top(b): fails.append("swipe did not show the bar")
 if top(a) != top(c): fails.append("bar did not leave again")
-adb("shell", "input", "swipe", "500", "0", "500", "500", "300"); time.sleep(2); shot("shade"); adb("shell", "cmd", "statusbar", "collapse"); time.sleep(4)
+for k in range(2): adb("shell", "input", "swipe", "500", "0", "500", "500", "300"); time.sleep(1)
+f = focus(); print("SHADE", f); shot("shade")
+if "NotificationShade" not in f: fails.append("second swipe did not open notifications: " + f)
+adb("shell", "cmd", "statusbar", "collapse"); time.sleep(4)
 if top(a) != top(pixels()): fails.append("bar stayed after closing notifications")
 # Android Auto connected but nothing shared: the cards must say so.
 adb("shell", "am", "force-stop", "test.nonda.fakecar"); print(adb("install", "-r", "build/fakecar/hu.apk").strip())
@@ -147,7 +151,7 @@ start(); time.sleep(5); want("Song From Notice", "song kept by the notification"
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "bare", "true"); time.sleep(3)
 start(); time.sleep(12); want("Slim Thug", "bare song"); want("Ⅱ", "heard music counts as playing"); shot("bare")
-colours = len(set(pixels().crop((600, 80, 1000, 250)).getdata())); print("COVER", colours)
+colours = len(pixels().crop((600, 80, 1000, 250)).getcolors(1 << 20)); print("COVER", colours)
 if colours < 1500: fails.append(f"cover was not found online: {colours} colours")
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
