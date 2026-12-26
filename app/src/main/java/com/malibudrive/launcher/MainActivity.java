@@ -574,8 +574,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         boolean video = liveMap != null && liveMap.isLive();
         boolean live = video || streets != null && streets.ready();
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
-        navShortcut.setVisibility(live ? (route == null ? View.GONE : View.VISIBLE) : route == null ? View.VISIBLE : View.GONE);
-        if (live && !video) navShortcut.setVisibility(View.VISIBLE);
+        navShortcut.setVisibility(video && route == null || !live && route != null ? View.GONE : View.VISIBLE);
         if (video || live && route != null) {
             // The moving map fills the card; the next turn sits on top of it.
             if (route != null) {
@@ -793,7 +792,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         // Neither sent one: look it up by name.
         if (cover == null && known && (fromNotice || !headunitRunning() || !"Connected".equals(data.getString(MediaMetadata.METADATA_KEY_ARTIST))))
             cover = Covers.get(this, title, artist, () -> { if (resumed) showSong(); });
-        soundOn = sound();
+        soundOn = fromNotice && sound();
         if (cover != null) {
             songArt.setPadding(0, 0, 0, 0);
             songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
