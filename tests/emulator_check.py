@@ -59,7 +59,9 @@ for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"],
         if not tap(label):
             if path[0] in ("Day", "Night"): break
             fails.append(f"{path}: no control '{label}'"); break
-    print("TAP", " > ".join(path), "| focus:", focus(), "| screen:", texts()[:14])
+    print("CRASHED" if "FATAL EXCEPTION" in adb("logcat", "-d", "-b", "crash") else "ok",  time.time(), "TAP", " > ".join(path), "| focus:", focus(), "| screen:", texts()[:14])
+log = adb("logcat", "-d")
+print("TRACE\n" + "\n".join(l[6:] for l in log.splitlines() if " E AndroidRuntime" in l or "malibu" in l.lower() and " W " in l)[:9000]); sys.exit(1)
 # A real song, a real alert and real controls, using a stand-in app.
 def want(label, why):
     if label not in texts(): fails.append(f"{why}: '{label}' not on screen: {texts()[:16]}")
