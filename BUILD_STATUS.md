@@ -217,3 +217,13 @@ CHANGES: cover fills the music card with song, artist, moving progress and round
 EVIDENCE: 28 screen tests; emulator pass with a made-up cover.
 NOT VERIFIED ON THE RADIO: whether his phone sends the cover (the 10:11 photo showed a song name without one). Android Auto has no like or shuffle for other apps, so those buttons are left out.
 OPEN: live map (waiting for the Displays page photo). PENDING OWNER APPROVAL: permanent signing key.
+
+## Checkpoint 2026-12-26 14:00 CST: 1.1
+OWNER PHOTO (1.0, 12:56): weather, town, song, artist and length work on the radio. No cover, time stuck at 0:00 with a play symbol, map only a drawing.
+OWNER ASKED: full screen with swipe-down for notifications, and the clock back.
+BASELINE: ebfd27a, run 51998246138 = success; release "latest" updated from it (1.1-test, package com.malibudrive.home2, sha256 b0022c49...).
+CHANGES: OpenStreetMap street map follows the car (squares kept on the radio, 30 days); shared directions sit on it; cover looked up by song and artist (Apple Music search) when none is sent; radio sound decides play or pause when no position is sent, and the bar hides instead of standing at 0:00; full screen; clock.
+SENT OUT: song and artist name (Apple), map squares on screen (OpenStreetMap), position rounded to 0.1 degree (Open-Meteo).
+EVIDENCE: 31 screen tests; emulator: real streets drawn and moving, real cover for "Thug / Slim Thug" found, swipe opens notifications and the bar leaves again.
+NOT VERIFIED ON THE RADIO: 1.1 itself; whether the maker's own top bar obeys full screen; map while driving needs internet for new streets.
+OPEN: the phone's own live Google map. PENDING OWNER APPROVAL: permanent signing key.
