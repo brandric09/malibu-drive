@@ -118,7 +118,12 @@ want("←  0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")
-stop.set(); listener.close(); [c.shutdown(socket.SHUT_RDWR) for c in clients]; adb("reverse", "--remove-all"); time.sleep(6)
+stop.set(); listener.close()
+for c in clients:
+    try: c.shutdown(socket.SHUT_RDWR)
+    except OSError: pass
+    c.close()
+adb("reverse", "--remove-all"); time.sleep(6)
 want("Navigate  ›", "normal screen after the map stops"); shot("liveoff")
 # Back and Home as the default home screen; pop-ups in night colours.
 adb("shell", "cmd", "package", "set-home-activity", PKG + "/" + CLS + ".MainActivity")
