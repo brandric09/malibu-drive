@@ -1,5 +1,5 @@
 import re, subprocess, time, xml.etree.ElementTree as ET, base64, io
-HU="com.andrerinas.headunitrevived"; MD="com.malibudrive.home"
+HU="com.andrerinas.headunitrevived"; MD="com.malibudrive.drive"
 def adb(*a): return subprocess.run(["adb",*a],capture_output=True,text=True,timeout=120).stdout
 def nodes():
     for _ in range(4):
@@ -43,6 +43,9 @@ print("BUTTON", tap("Android Auto")); time.sleep(8)
 for l in ("Got it","OK","Close","Allow","Not now","Later","Skip"):
     if find(l) is not None: print("STEP dismiss",l,tap(l))
 say("main")
+print("STEP reply", adb("shell","am","broadcast","-n",HU+"/com.andrerinas.openheadunit.automation.AutomationReceiver","-a","com.andrerinas.openheadunit.ACTION_QUERY_STATE").replace("\n"," "))
+adb("shell","am","start","-W","-n",MD+"/com.malibudrive.launcher.MainActivity"); time.sleep(7); say("malibu")
+adb("shell","am","start","-W","-n",HU+"/com.andrerinas.openheadunit.main.MainActivity"); time.sleep(4)
 print("STEP settings", tap("Settings")); say("settings")
 print("STEP graphics rail", tap("Graphics")); print("STEP displays", seek("Displays"), tap("Displays")); say("displays")
 print("STEP second", seek("Second Android Auto screen"), tap("Second Android Auto screen")); say("picker")
