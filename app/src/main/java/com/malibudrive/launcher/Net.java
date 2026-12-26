@@ -6,13 +6,14 @@ import java.io.InputStream;
 import java.net.URL;
 import javax.net.ssl.HttpsURLConnection;
 
-/** The only way out to the internet: weather, street map pictures and song covers, nothing else. */
+/** The only way out to the internet: weather, street map, road to the destination and song covers, nothing else. */
 final class Net {
     static final class Missing extends IOException { Missing(int code) { super("answer " + code); } }
 
     static boolean known(String host) {
         return host.equals("api.open-meteo.com") || host.equals("tile.openstreetmap.org")
-                || host.equals("itunes.apple.com") || host.endsWith(".mzstatic.com");
+                || host.equals("nominatim.openstreetmap.org")
+                || host.equals("router.project-osrm.org") || host.equals("itunes.apple.com") || host.endsWith(".mzstatic.com");
     }
 
     static byte[] get(String address, int most) throws IOException {
@@ -22,7 +23,7 @@ final class Net {
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(10_000);
         c.setReadTimeout(10_000);
-        c.setRequestProperty("User-Agent", "MalibuDrive/1.1 (+https://github.com/brandric09/malibu-drive)");
+        c.setRequestProperty("User-Agent", "MalibuDrive/1.2 (+https://github.com/brandric09/malibu-drive)");
         try {
             int code = c.getResponseCode();
             if (code == 404) throw new Missing(code);

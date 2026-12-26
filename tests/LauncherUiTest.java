@@ -313,6 +313,23 @@ public class LauncherUiTest {
         assertNotNull(find(android.text.format.DateFormat.getTimeFormat(activity).format(new java.util.Date())));
     }
 
+    @Test public void roadLineMustAgreeWithThePhone() throws Exception {
+        String reply = "{\"routes\":[{\"distance\":9000,\"geometry\":{\"coordinates\":[[-94.7,37.0],[-94.7,37.08]]}},"
+                + "{\"distance\":10100,\"geometry\":{\"coordinates\":[[-94.7,37.0],[-94.6,37.0],[-94.6,37.01]]}}]}";
+        double[] line = RouteLine.line(reply, 10000);
+        assertEquals(6, line.length);
+        assertEquals(37.01, line[4], 1e-9);
+        assertNull(RouteLine.line(reply, 20000));
+        assertEquals(0, RouteLine.away(line, 37.0, -94.65), 0.5);
+        assertEquals(111, RouteLine.away(line, 37.001, -94.65), 2);
+        assertEquals(2, RouteLine.nearest(line, 37.005, -94.6));
+    }
+
+    @Test public void lastSongShowsUntilTheNextOne() {
+        assertEquals("35 min · 6.2 mi · 2:48 PM", HeadunitRoute.of(4, 1, "Turn", 90, "A", "2:48 PM", 2100, 10000, "").summary);
+        assertTrue(Covers.blank(null));
+    }
+
     @Test public void songTimes() {
         assertEquals("2:05", SongBar.clock(125_900));
         assertEquals("1:01:01", SongBar.clock(3_661_000));

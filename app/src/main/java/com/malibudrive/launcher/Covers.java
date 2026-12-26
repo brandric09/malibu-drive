@@ -81,13 +81,27 @@ final class Covers {
         catch (IOException e) { file.delete(); }
     }
 
+    /** A plain, empty picture, which some phones send in place of a cover. */
+    static boolean blank(Bitmap b) {
+        if (b == null) return true;
+        int low = 255, high = 0;
+        for (int x = 1; x < 16; x++) for (int y = 1; y < 16; y++) {
+            int p = b.getPixel(b.getWidth() * x / 16, b.getHeight() * y / 16);
+            for (int part : new int[] {p >> 16 & 255, p >> 8 & 255, p & 255}) { low = Math.min(low, part); high = Math.max(high, part); }
+            if ((p >>> 24) < 128) { low = Math.min(low, 0); high = Math.max(high, 0); }
+        }
+        return high - low < 24 || high < 40;
+    }
+
     /** The picture address of the first result with the same song and artist, or null. */
     static String pick(String reply, String title, String artist) throws JSONException {
         JSONArray results = new JSONObject(reply).getJSONArray("results");
         String song = clean(title), by = clean(artist);
-        for (int i = 0; i < results.length(); i++) {
+        // The very same version first, then the song under its plain name.
+        for (int pass = 0; pass < 2; pass++) for (int i = 0; i < results.length(); i++) {
             JSONObject r = results.getJSONObject(i);
             String who = clean(r.optString("artistName")), art = r.optString("artworkUrl100");
+            if (pass == 0 && !r.optString("trackName").trim().equalsIgnoreCase(title.trim())) continue;
             if (!clean(r.optString("trackName")).equals(song) || who.isEmpty() || art.isEmpty()) continue;
             if (!(" " + who + " ").contains(" " + by + " ") && !(" " + by + " ").contains(" " + who + " ")) continue;
             return art.replace("100x100bb", "600x600bb");

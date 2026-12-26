@@ -22,8 +22,11 @@ public final class Main extends Activity {
             paintCover(pic, 0xFF0B4F6C, 0xFF2AA876);
             // What the owner's radio showed: a real song with no cover, no position and "play", while it is heard.
             if (getIntent().getBooleanExtra("bare", false)) {
+                android.graphics.Bitmap empty = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
+                empty.eraseColor(0xFF000000);
                 m.notify(2, new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
-                        .setContentTitle("Thug").setContentText("Slim Thug").setSubText("00:00 / 03:50").setOngoing(true)
+                        .setLargeIcon(empty).setStyle(new Notification.BigPictureStyle().bigPicture(empty))
+                        .setContentTitle("A Bay Bay (The Ratchet Remix) (Extended Radio Mix) (feat. The Game)").setContentText("Hurricane Chris").setSubText("00:00 / 03:50").setOngoing(true)
                         .addAction(0, "Previous", none).addAction(0, "Play", none).addAction(0, "Next", none).build());
                 short[] tone = new short[44100];
                 for (int i = 0; i < tone.length; i++) tone[i] = (short) (Math.sin(i * .06) * 900);

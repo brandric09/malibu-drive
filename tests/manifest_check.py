@@ -21,7 +21,7 @@ assert not permissions.intersection(forbidden), permissions.intersection(forbidd
 code = "".join(p.read_text() for p in (ROOT / "app/src/main/java").rglob("*.java"))
 assert code.count("InetSocketAddress(") == 1 and 'InetSocketAddress("127.0.0.1", PORT)' in code
 import re
-assert set(re.findall(r'"https?://([^/"]+)', code)) <= {"api.open-meteo.com", "github.com", "tile.openstreetmap.org", "itunes.apple.com"}, "unexpected address"
+assert set(re.findall(r'"https?://([^/"]+)', code)) <= {"api.open-meteo.com", "github.com", "tile.openstreetmap.org", "itunes.apple.com", "nominatim.openstreetmap.org", "router.project-osrm.org"}, "unexpected address"
 assert code.count(".openConnection(") == 1 and "WebView" not in code
 assert "android.permission.ACCESS_BACKGROUND_LOCATION" not in permissions
 application = manifest.find("application")
@@ -41,4 +41,4 @@ categories = {
 }
 assert "android.intent.category.HOME" in categories
 assert "android.intent.category.LAUNCHER" in categories
-print("PASS: ordinary home app; no overlay, camera, boot, or system-settings permissions; network limited to the radio itself, weather, street map and covers")
+print("PASS: ordinary home app; no overlay, camera, boot, or system-settings permissions; network limited to the radio itself, weather, street map, destination line and covers")

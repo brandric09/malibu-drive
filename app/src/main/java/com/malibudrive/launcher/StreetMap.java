@@ -92,7 +92,7 @@ final class StreetMap extends View {
         fromLat = first ? lat : now[0]; fromLon = first ? lon : now[1];
         movedAt = SystemClock.uptimeMillis();
         exact = !l.hasAccuracy() || l.getAccuracy() < 200;
-        float speed = l.hasSpeed() ? l.getSpeed() : 0;
+        speed = l.hasSpeed() ? l.getSpeed() : 0;
         if (l.hasBearing() && speed > 1.5f) bearing = l.getBearing();
         if (speed > 22) zoom = 15; else if (speed < 17) zoom = 16;   // see further ahead on highways
         invalidate();
@@ -127,10 +127,47 @@ final class StreetMap extends View {
                 c.drawBitmap(b, null, box, ground);
             }
         if (drawn > 0 && !ready) { ready = true; post(onReady); }
+        if (drawn > 0 && line != null) road(c, center, w, h, side);
         if (drawn == 0) { words(c, offline ? "The map needs internet" : "Loading map..."); return; }
         if (exact) car(c, w / 2, h / 2);
         credit(c, w, h);
         if (SystemClock.uptimeMillis() - movedAt < 900 && (fromLat != lat || fromLon != lon)) postInvalidateOnAnimation();
+    }
+
+    private double[] line;
+    private final Path road = new Path();
+    /** Metres per second, for things that must wait until the car stands still. */
+    static float speed;
+
+    void route(double[] points) { if (line != points) { line = points; invalidate(); } }
+
+    /** The way ahead in blue, from the car on, with a pin at the end. */
+    private void road(Canvas c, double[] center, float w, float h, float side) {
+        road.rewind();
+        road.moveTo(w / 2, h / 2);
+        float x = 0, y = 0, lastX = w / 2, lastY = h / 2;
+        for (int i = RouteLine.nearest(line, lat, lon) + 2; i + 1 < line.length; i += 2) {
+            double[] t = tile(line[i], line[i + 1], zoom);
+            x = (float) ((t[0] - center[0]) * side) + w / 2;
+            y = (float) ((t[1] - center[1]) * side) + h / 2;
+            if (Math.abs(x - lastX) + Math.abs(y - lastY) < 3 && i + 3 < line.length) continue;
+            road.lineTo(x, y);
+            lastX = x; lastY = y;
+            // Far outside the card nothing is visible, and huge paths draw slowly.
+            if (Math.abs(x - w / 2) > w * 3 || Math.abs(y - h / 2) > h * 4) break;
+        }
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(15 * unit); paint.setColor(0xFF1C3FA8); c.drawPath(road, paint);
+        paint.setStrokeWidth(10 * unit); paint.setColor(0xFF4C7DFF); c.drawPath(road, paint);
+        paint.setStyle(Paint.Style.FILL);
+        double[] end = tile(line[line.length - 2], line[line.length - 1], zoom);
+        x = (float) ((end[0] - center[0]) * side) + w / 2;
+        y = (float) ((end[1] - center[1]) * side) + h / 2;
+        paint.setColor(0xFFFFFFFF); c.drawCircle(x, y, 14 * unit, paint);
+        paint.setColor(0xFFD93025); c.drawCircle(x, y, 11 * unit, paint);
+        paint.setColor(0xFFFFFFFF); c.drawCircle(x, y, 4 * unit, paint);
     }
 
     private void car(Canvas c, float x, float y) {

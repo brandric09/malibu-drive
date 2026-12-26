@@ -9,6 +9,9 @@ final class HeadunitRoute {
     static final String SESSION = PACKAGE + ".SESSION_STATE";
 
     final String arrow, distance, road, trip;
+    /** "42 min · 35 mi · 2:48 PM", and where to; either may be empty. */
+    String summary = "", destination = "";
+    int metersLeft = -1;
 
     private HeadunitRoute(String arrow, String distance, String road, String trip) {
         this.arrow = arrow; this.distance = distance; this.road = road; this.trip = trip;
@@ -28,8 +31,16 @@ final class HeadunitRoute {
         if (seconds >= 0) add(trip, time(seconds));
         if (totalMeters >= 0) add(trip, distance(totalMeters));
         if (!empty(destination)) add(trip, destination);
-        return new HeadunitRoute(arrow(event, side), meters < 0 ? "" : distance(meters), turn,
+        HeadunitRoute route = new HeadunitRoute(arrow(event, side), meters < 0 ? "" : distance(meters), turn,
                 trip.length() == 0 ? "Android Auto" : trip.toString());
+        StringBuilder sum = new StringBuilder();
+        if (seconds >= 0) add(sum, time(seconds));
+        if (totalMeters >= 0) add(sum, distance(totalMeters));
+        if (!empty(arrival)) add(sum, arrival);
+        route.summary = sum.toString();
+        route.destination = empty(destination) ? "" : destination.trim();
+        route.metersLeft = totalMeters;
+        return route;
     }
 
     /** The "connected" field of Open Headunit's state reply, or null when it did not answer. */

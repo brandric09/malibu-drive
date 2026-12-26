@@ -35,6 +35,7 @@ public final class MediaAccess extends NotificationListenerService {
     /** The phone's song from Open Headunit's notification; songName is null when there is none. */
     static String songName, songBy, songTimes;
     static boolean songPlaying;
+    private static boolean songSent;
     static android.graphics.Bitmap songCover;
     static Runnable onSong;
     private static String songKey;
@@ -59,7 +60,13 @@ public final class MediaAccess extends NotificationListenerService {
         android.os.Parcelable full = n.extras.getParcelable(Notification.EXTRA_PICTURE);
         android.graphics.Bitmap cover = full instanceof android.graphics.Bitmap ? (android.graphics.Bitmap) full : null;
         boolean same = name.equals(songName) && artist.equals(songBy) && playing == songPlaying
-                && (cover == null) == (songCover == null);
+                && (cover == null) == !songSent;
+        songSent = cover != null;
+        if (!same && Covers.blank(cover)) {
+            cover = null;
+            // Looked up now, so it is ready when the home screen comes back.
+            if (connected != null) Covers.get(connected, name, artist, () -> { if (onSong != null) onSong.run(); });
+        }
         if (same) cover = songCover;   // keep the picture already on screen, not a new copy each second
         songKey = posted.getKey();
         songName = name; songBy = artist; songPlaying = playing; songCover = cover;

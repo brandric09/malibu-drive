@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home2"
+PKG = "com.malibudrive.home3"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -123,7 +123,16 @@ time.sleep(4); shot("drove")
 if before == pixels().crop((40, 90, 540, 300)).tobytes(): fails.append("street map does not follow the car")
 tap("Day"); time.sleep(3); shot("nightmap"); tap("Night"); time.sleep(3)
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 2 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr' --es estimated_arrival '6:45PM'"); time.sleep(2)
-want("→  0.3 mi", "turn on street map"); want("Turn right onto Red Bud Dr\nArrive 6:45PM", "road on street map"); shot("streetturn")
+want("0.3 mi", "turn on street map"); want("Turn right onto Red Bud Dr", "road on street map"); want("6:45PM", "arrival on street map"); shot("streetturn")
+# A real town about 15 miles away: the line needs the address, the road services and a matching length.
+for m in (21000, 23500, 26500, 30000):
+    adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + f" --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'S Main St' --es estimated_arrival '2:48 PM' --el total_time_seconds 1080 --ei total_distance_meters {m} --es destination 'Waterloo, IL'")
+    adb("emu", "geo", "fix", str(-89.99 + m / 1e7), "38.21"); time.sleep(9)
+    blue = sum(n for n, p in pixels().crop((30, 180, 560, 440)).getcolors(1 << 20) if p[2] > 215 and p[0] < 110 and 90 < p[1] < 160)
+    print("LINE", m, blue); shot(f"line{m}")
+    if blue > 400: break
+    time.sleep(54)
+if blue <= 400: fails.append("no road line to the destination")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected"); time.sleep(2)
 want("Navigate  ›", "street map after the route")
 # Full screen: bars hidden, a swipe shows them, they leave again.
@@ -148,13 +157,14 @@ want("The phone's connection dropped", "why it ended"); shot("nophone")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true"); time.sleep(3)
 start(); time.sleep(5); 
-want("Connected. No song sent yet", "song reason"); shot("why")
+print("LAST", [t for t in texts() if "Last played" in t or "Press play" in t])
+if not any("Last played" in t or "Press play" in t for t in texts()): fails.append("song reason"); shot("why")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true"); time.sleep(3)
 start(); time.sleep(5); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "bare", "true"); time.sleep(3)
-start(); time.sleep(12); want("Slim Thug", "bare song"); want("Ⅱ", "heard music counts as playing"); shot("bare")
+start(); time.sleep(12); want("Hurricane Chris", "bare song"); want("Ⅱ", "heard music counts as playing"); shot("bare")
 colours = len(pixels().crop((600, 80, 1000, 250)).getcolors(1 << 20)); print("COVER", colours)
 if colours < 1500: fails.append(f"cover was not found online: {colours} colours")
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
@@ -192,7 +202,7 @@ start(); time.sleep(8); p = card_pixel(); print("LIVE", p, texts()); shot("live"
 if not (p[0] > 180 and p[1] < 110 and p[2] > 120): fails.append(f"live map not drawn: {p}")
 if "Navigate  ›" in texts(): fails.append("live map should hide the placeholder button")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr'"); time.sleep(2)
-want("←  0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road on live map"); shot("turnmap")
+want("0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road on live map"); shot("turnmap")
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")
