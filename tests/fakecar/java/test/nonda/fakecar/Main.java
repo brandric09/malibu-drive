@@ -20,7 +20,17 @@ public final class Main extends Activity {
             PendingIntent none = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
             paintCover(pic, 0xFF0B4F6C, 0xFF2AA876);
-            m.notify(2, new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
+            // What the owner's radio showed: a real song with no cover, no position and "play", while it is heard.
+            if (getIntent().getBooleanExtra("bare", false)) {
+                m.notify(2, new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
+                        .setContentTitle("Thug").setContentText("Slim Thug").setSubText("00:00 / 03:50").setOngoing(true)
+                        .addAction(0, "Previous", none).addAction(0, "Play", none).addAction(0, "Next", none).build());
+                short[] tone = new short[44100];
+                for (int i = 0; i < tone.length; i++) tone[i] = (short) (Math.sin(i * .06) * 900);
+                android.media.AudioTrack a = new android.media.AudioTrack(android.media.AudioManager.STREAM_MUSIC, 44100, 4, 2, 88200, 0);
+                a.write(tone, 0, tone.length); a.setLoopPoints(0, 44100, -1); a.play();
+                heard = a;
+            } else m.notify(2, new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
                     .setContentTitle("Song From Notice").setContentText("Notice Artist").setSubText("00:10 / 03:00").setOngoing(true)
                     .setLargeIcon(pic).setStyle(new Notification.BigPictureStyle().bigPicture(pic)).addAction(0, "Previous", none).addAction(0, "Pause", none).addAction(0, "Next", none).build());
         }
@@ -46,6 +56,7 @@ public final class Main extends Activity {
         nm.notify(1, new Notification.Builder(this, "a").setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("Check engine light").setContentText("P0420 found").build());
     }
+    static android.media.AudioTrack heard;
     static void state(int s) {
         session.setPlaybackState(new PlaybackState.Builder().setState(s, 125000, 1)
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE).build());

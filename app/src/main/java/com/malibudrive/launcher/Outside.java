@@ -10,24 +10,20 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
-import java.net.URL;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
  * Where the car is and what the weather is like. Works only while the home screen is in front.
  * The town is found on the radio itself. Only a position rounded to about 7 miles goes to
- * Open-Meteo, the free weather service, and nothing else is sent anywhere.
+ * Open-Meteo, the free weather service. Each position is also handed to the street map.
  */
 final class Outside implements LocationListener {
     static final long SHOW_FOR = 3 * 3600_000L;
@@ -81,6 +77,9 @@ final class Outside implements LocationListener {
     private final Context context;
     private final SharedPreferences prefs;
     private final Runnable onChange;
+    /** Every new position, for the map. */
+    java.util.function.Consumer<Location> onMove;
+    private long exactAt;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private final LocationManager manager;
@@ -117,6 +116,8 @@ final class Outside implements LocationListener {
     }
 
     String town() { return town; }
+    double latitude() { return lat; }
+    double longitude() { return lon; }
 
     /** The reading, unless it is too old or was taken somewhere else. */
     Weather weather() {
@@ -135,7 +136,8 @@ final class Outside implements LocationListener {
                 for (String p : on) {
                     Location l = manager.getLastKnownLocation(p);
                     if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
-                    manager.requestLocationUpdates(p, 30_000, 300, this, Looper.getMainLooper());
+                    boolean gps = LocationManager.GPS_PROVIDER.equals(p);
+                    manager.requestLocationUpdates(p, gps ? 1_000 : 30_000, gps ? 4 : 50, this, Looper.getMainLooper());
                 }
                 if (best != null) onLocationChanged(best);
             } catch (SecurityException | IllegalArgumentException e) { /* withdrawn, or no such source */ }
@@ -160,6 +162,10 @@ final class Outside implements LocationListener {
     };
 
     @Override public void onLocationChanged(Location l) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (LocationManager.GPS_PROVIDER.equals(l.getProvider())) exactAt = now;
+        else if (exactAt > 0 && now - exactAt < 60_000) return;   // rougher than what we have
+        if (onMove != null) onMove.accept(l);
         boolean moved = Double.isNaN(lat) || miles(lat, lon, l.getLatitude(), l.getLongitude()) > 0.5;
         if (!moved && !town.isEmpty()) return;
         lat = l.getLatitude();
@@ -209,20 +215,10 @@ final class Outside implements LocationListener {
     }
 
     private static String download(double lat, double lon) throws IOException {
-        URL url = new URL(String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f"
+        return new String(Net.get(String.format(Locale.US, "https://api.open-meteo.com/v1/forecast?latitude=%.1f&longitude=%.1f"
                 + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"
                 + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-                + "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1", lat, lon));
-        HttpsURLConnection c = (HttpsURLConnection) url.openConnection();
-        c.setConnectTimeout(10_000);
-        c.setReadTimeout(10_000);
-        try (InputStream in = c.getInputStream()) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] b = new byte[4096];
-            int n;
-            while ((n = in.read(b)) > 0 && out.size() < 64 * 1024) out.write(b, 0, n);
-            return out.toString("UTF-8");
-        } finally { c.disconnect(); }
+                + "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=1", lat, lon), 64 * 1024), "UTF-8");
     }
 
     /** "Town, ST" for the closest listed town within 40 miles, or an empty string. */

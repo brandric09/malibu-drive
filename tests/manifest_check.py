@@ -17,11 +17,11 @@ forbidden = {
     "android.permission.RECEIVE_BOOT_COMPLETED",
 }
 assert not permissions.intersection(forbidden), permissions.intersection(forbidden)
-# Internet is only for the map stream inside the radio and the weather: no other address may appear.
+# Internet is only for the map stream inside the radio, weather, street map and covers: no other address may appear.
 code = "".join(p.read_text() for p in (ROOT / "app/src/main/java").rglob("*.java"))
 assert code.count("InetSocketAddress(") == 1 and 'InetSocketAddress("127.0.0.1", PORT)' in code
 import re
-assert set(re.findall(r'"https?://([^/"]+)', code)) <= {"api.open-meteo.com", "github.com"}, "unexpected address"
+assert set(re.findall(r'"https?://([^/"]+)', code)) <= {"api.open-meteo.com", "github.com", "tile.openstreetmap.org", "itunes.apple.com"}, "unexpected address"
 assert code.count(".openConnection(") == 1 and "WebView" not in code
 assert "android.permission.ACCESS_BACKGROUND_LOCATION" not in permissions
 application = manifest.find("application")
@@ -41,4 +41,4 @@ categories = {
 }
 assert "android.intent.category.HOME" in categories
 assert "android.intent.category.LAUNCHER" in categories
-print("PASS: ordinary home app; no overlay, camera, boot, or system-settings permissions; network limited to the radio itself and the weather")
+print("PASS: ordinary home app; no overlay, camera, boot, or system-settings permissions; network limited to the radio itself, weather, street map and covers")

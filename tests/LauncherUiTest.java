@@ -289,6 +289,30 @@ public class LauncherUiTest {
         assertNotNull(find("Turn on weather"));
     }
 
+    @Test public void coverNeedsTheSameSongAndArtist() throws Exception {
+        String reply = "{\"results\":[{\"trackName\":\"Thug\",\"artistName\":\"Somebody Else\",\"artworkUrl100\":\"https://a/100x100bb.jpg\"},"
+                + "{\"trackName\":\"Thug (feat. A)\",\"artistName\":\"Slim Thug & B\",\"artworkUrl100\":\"https://b/100x100bb.jpg\"}]}";
+        assertEquals("https://b/600x600bb.jpg", Covers.pick(reply, "Thug", "Slim Thug"));
+        assertNull(Covers.pick(reply, "Thugs", "Slim Thug"));
+        assertNull(Covers.pick(reply, "Thug", "Slim"  + "mer"));
+        assertEquals("wasted", Covers.clean("Wasted (feat. Plies)"));
+        assertTrue(Net.known("is1-ssl.mzstatic.com"));
+        assertFalse(Net.known("evilmzstatic.com"));
+    }
+
+    @Test public void streetMapPosition() {
+        double[] t = StreetMap.tile(37.0237, -94.7352, 16);   // Baxter Springs
+        assertEquals(15521, (int) t[0]);
+        assertEquals(25503, (int) t[1]);
+        assertEquals(1, StreetMap.tile(0, 0, 1)[1], 1e-9);
+    }
+
+    @Test public void homeIsFullScreenWithAClock() {
+        int ui = activity.getWindow().getDecorView().getSystemUiVisibility();
+        assertTrue((ui & View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY) != 0 && (ui & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0);
+        assertNotNull(find(android.text.format.DateFormat.getTimeFormat(activity).format(new java.util.Date())));
+    }
+
     @Test public void songTimes() {
         assertEquals("2:05", SongBar.clock(125_900));
         assertEquals("1:01:01", SongBar.clock(3_661_000));

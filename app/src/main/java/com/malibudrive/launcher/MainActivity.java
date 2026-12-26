@@ -12,10 +12,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -100,7 +97,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         @Override public void run() {
             if (!resumed) return;
             maybeUpdateTheme();
-            handler.postDelayed(this, 15000);
+            showClock();
+            // On the minute, so the clock never lags.
+            handler.postDelayed(this, Math.min(15000, 60_050 - System.currentTimeMillis() % 60_000));
         }
     };
 
@@ -120,6 +119,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         lightSensor = sensorManager == null ? null : sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
         outside = new Outside(this, prefs, this::showOutside);
+        outside.onMove = l -> { if (streets != null) streets.moveTo(l); };
         // Kept while the launcher is behind Android Auto, so the route is ready on return.
         android.content.IntentFilter shared = new android.content.IntentFilter(HeadunitRoute.NAVIGATION);
         shared.addAction(HeadunitRoute.SESSION);
@@ -228,7 +228,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private AlertDialog.Builder dialog() {
         return new AlertDialog.Builder(this, isDay() ? android.R.style.Theme_Material_Light_Dialog_Alert
                 : android.R.style.Theme_Material_Dialog_Alert) {
-            @Override public AlertDialog create() { return openDialog = super.create(); }
+            @Override public AlertDialog create() {
+                openDialog = super.create();
+                openDialog.getWindow().getDecorView().setSystemUiVisibility(FULL);   // stay full screen behind it
+                return openDialog;
+            }
         };
     }
 
@@ -303,6 +307,29 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
     }
 
+    /**
+     * No system bars. A swipe from the top slides them over the launcher and they leave by
+     * themselves. The layout always has the full screen, so nothing jumps when they come and go.
+     */
+    private static final int FULL = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+
+    private void fullScreen() { getWindow().getDecorView().setSystemUiVisibility(FULL); }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) fullScreen();
+    }
+
+    private TextView clock;
+
+    private void showClock() {
+        if (clock == null) return;
+        String now = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date());
+        if (!now.contentEquals(clock.getText())) clock.setText(now);
+    }
+
     private void chooseColors(boolean day) {
         bg = Color.parseColor(day ? "#E8ECF8" : "#0B0E14");
         card = Color.parseColor(day ? "#9EFFFFFF" : "#1FFFFFFF");
@@ -317,7 +344,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         accentSoft = Color.parseColor(day ? "#EAEEF7" : "#2A3142");
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
-        getWindow().getDecorView().setSystemUiVisibility(day ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
+        fullScreen();
     }
 
     private void applyWindowBrightness() {
@@ -346,11 +373,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.setBackground(wallpaper(day));
         setContentView(root);
 
-        // No clock here: the radio's status bar already shows one.
         LinearLayout header = row();
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = label("Malibu Drive", 30, text, true);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1.0f));
+        clock = label("", 36, text, true);
+        header.addView(clock, new LinearLayout.LayoutParams(-2, -2));
+        showClock();
+        TextView title = label("Malibu Drive", 19, muted, true);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1.0f);
+        titleLp.leftMargin = dp(16);
+        header.addView(title, titleLp);
         outsidePill = pill("", "sun");
         outsidePill.setCompoundDrawables(null, null, null, null);
         outsidePill.setOnClickListener(v -> openOutside());
@@ -378,7 +409,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         FrameLayout navigation = new FrameLayout(this);
         navigation.setBackground(surface(32));
         navigation.setClipToOutline(true);
-        navigation.addView(new MapArt(this, day), new FrameLayout.LayoutParams(-1, -1));
+        streets = new StreetMap(this, day, this::showRoute);
+        streets.startAt(outside.latitude(), outside.longitude());
+        navigation.addView(streets, new FrameLayout.LayoutParams(-1, -1));
+        showOutside();
         liveMap = new LiveMap(this, this::showRoute);
         navigation.addView(liveMap, new FrameLayout.LayoutParams(-1, -1));
         liveMap.setAllowed(resumed);
@@ -389,6 +423,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         int onAccent = day ? Color.WHITE : Color.parseColor("#0B1A30");
         navTitle = label("", 24, onAccent, true);
         navText = label("", 14, onAccent, false);
+        navText.setSingleLine(false);
+        navText.setMaxLines(3);
         // Sized by their own text, so the button grows when the message changes.
         navLabel.addView(navTitle, new LinearLayout.LayoutParams(-2, -2));
         navLabel.addView(navText, new LinearLayout.LayoutParams(-2, -2));
@@ -500,6 +536,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private View navShortcut;
     private LinearLayout routeCard;
     private LiveMap liveMap;
+    private StreetMap streets;
 
     /** Null until Open Headunit has answered. Its media card says "Connected" even with no phone. */
     private static Boolean headunitConnected;
@@ -516,6 +553,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (!resumed) return;
             handler.postDelayed(this, 4000);
             if (!headunitRunning()) return;
+            if (songFromNotice && soundOn != sound()) showSong();
             Intent ask = new Intent("com.andrerinas.openheadunit.ACTION_QUERY_STATE")
                     .setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.automation.AutomationReceiver");
             sendOrderedBroadcast(ask, null, new android.content.BroadcastReceiver() {
@@ -533,14 +571,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void showRoute() {
         if (navTitle == null || routeCard == null) return;
         HeadunitRoute route = MediaAccess.route;
-        boolean live = liveMap != null && liveMap.isLive();
+        boolean video = liveMap != null && liveMap.isLive();
+        boolean live = video || streets != null && streets.ready();
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
         navShortcut.setVisibility(live ? (route == null ? View.GONE : View.VISIBLE) : route == null ? View.VISIBLE : View.GONE);
-        if (live) {
+        if (live && !video) navShortcut.setVisibility(View.VISIBLE);
+        if (video || live && route != null) {
             // The moving map fills the card; the next turn sits on top of it.
             if (route != null) {
                 navTitle.setText((route.arrow + "  " + route.distance).trim());
-                navText.setText(route.road);
+                navText.setText(video || route.trip.isEmpty() ? route.road : route.road + "\n" + route.trip);
             }
             return;
         }
@@ -553,10 +593,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
         boolean routing = MediaAccess.navTitle != null;
         navTitle.setText(routing ? MediaAccess.navTitle : "Navigate  ›");
-        // Say what the map is waiting for: first the phone, then the map itself.
-        String why = liveMap == null || !headunitRunning() || headunitConnected == null ? ""
-                : headunitConnected ? liveMap.status() : "Phone is not on Android Auto";
-        navText.setText(routing ? MediaAccess.navText : why.isEmpty() ? "Open your maps app" : why);
+        navText.setText(routing ? MediaAccess.navText : "Open your maps app");
     }
 
     private static final int REQ_LOCATION = 73;
@@ -574,6 +611,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         else if (town.isEmpty() && w == null) line = "Finding location...";
         else line = (w == null ? "📍 " : w.icon() + " " + w.temp + "°  ") + town;
         outsidePill.setText(line);
+        if (streets != null) streets.waitingFor(!outside.allowed() ? "Tap \"Turn on weather\" to show the map"
+                : !outside.switchedOn() ? "Turn on location to show the map" : "Finding your location...");
         outsidePill.setContentDescription("Weather and location. " + line);
     }
 
@@ -592,7 +631,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 : w.words() + ", " + w.temp + "°, feels like " + w.feels + "°\nHigh " + w.high + "°, low " + w.low
                 + "°\nChance of rain or snow " + w.rain + "%\nWind " + w.wind + " mph\n\nUpdated "
                 + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(w.at));
-        message(town, body + "\n\nWeather: Open-Meteo. Towns: GeoNames.");
+        message(town, body + "\n\nWeather: Open-Meteo. Towns: GeoNames. Map: OpenStreetMap. Missing covers: Apple Music search.");
     }
 
     private void openCarHealth() {
@@ -662,7 +701,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -751,6 +790,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         // The notification may hold the cover when the media card does not.
         if (fromNotice || cover == null && title != null && title.equals(MediaAccess.songName)) cover = MediaAccess.songCover;
         songFromNotice = fromNotice;
+        // Neither sent one: look it up by name.
+        if (cover == null && known && (fromNotice || !headunitRunning() || !"Connected".equals(data.getString(MediaMetadata.METADATA_KEY_ARTIST))))
+            cover = Covers.get(this, title, artist, () -> { if (resumed) showSong(); });
+        soundOn = sound();
         if (cover != null) {
             songArt.setPadding(0, 0, 0, 0);
             songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -767,7 +810,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showRoute();
         if (playButton != null) {
             PlaybackState state = player == null ? null : player.getPlaybackState();
-            boolean playing = fromNotice ? MediaAccess.songPlaying : state != null && state.getState() == PlaybackState.STATE_PLAYING;
+            boolean playing = fromNotice ? MediaAccess.songPlaying || noPosition() && soundOn : state != null && state.getState() == PlaybackState.STATE_PLAYING;
             playButton.setText(state == null ? "▶ / Ⅱ" : playing ? "Ⅱ" : "▶");
             playButton.setTextSize(state == null ? 15 : 22);
         }
@@ -807,6 +850,19 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
     };
 
+    private boolean soundOn;
+
+    private boolean sound() {
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        return audio != null && audio.isMusicActive();
+    }
+
+    /** The phone gave a length but no position, so its play state is not to be trusted either. */
+    private boolean noPosition() {
+        long[] t = SongBar.times(MediaAccess.songTimes);
+        return t == null || t[0] == 0;
+    }
+
     /** Draws the position; true while it is moving. */
     private boolean showProgress() {
         if (songBar == null) return false;
@@ -817,6 +873,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (songFromNotice) {
             long[] t = SongBar.times(MediaAccess.songTimes);
             if (t != null) { at = t[0]; length = t[1]; playing = MediaAccess.songPlaying; }
+            // Sound but no position: a bar stuck at 0:00 would be wrong, so show none until one comes.
+            if (at == 0 && soundOn) { songBar.setVisibility(View.GONE); return true; }
         } else if (songKnown && state != null && data != null) {
             length = data.getLong(MediaMetadata.METADATA_KEY_DURATION);
             playing = state.getState() == PlaybackState.STATE_PLAYING;
@@ -964,7 +1022,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 1.0",
+            setting(page, "Uninstall Malibu Drive", "This is version 1.1",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
@@ -1467,40 +1525,5 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private void message(String title, String body) {
         dialog().setTitle(title).setMessage(body).setPositiveButton("OK", null).show();
-    }
-
-    /** Decorative illustration, never presented as live navigation. */
-    private static final class MapArt extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final boolean day;
-        MapArt(Context context, boolean day) { super(context); this.day = day; }
-        @Override protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            float w = getWidth(), h = getHeight();
-            canvas.drawColor(Color.parseColor(day ? "#DCEBE0" : "#1F2B33"));
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(3, w / 150));
-            paint.setColor(Color.parseColor(day ? "#FFFFFF" : "#34434F"));
-            for (int i = -2; i < 8; i++) {
-                float x = i * w / 5f;
-                canvas.drawLine(x, 0, x + w * .25f, h, paint);
-                canvas.drawLine(0, i * h / 5f, w, i * h / 5f + h * .30f, paint);
-            }
-            paint.setColor(Color.parseColor(day ? "#9CC9EE" : "#2F5878"));
-            paint.setStrokeWidth(Math.max(10, w / 35));
-            Path water = new Path();
-            water.moveTo(w * .80f, 0);
-            water.cubicTo(w * .68f, h * .25f, w * .94f, h * .50f, w * .71f, h);
-            canvas.drawPath(water, paint);
-            paint.setColor(Color.parseColor(day ? "#2F63D6" : "#8FB6FF"));
-            paint.setStrokeWidth(Math.max(4, w / 110));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            Path route = new Path();
-            route.moveTo(w * .28f, h * .85f);
-            route.cubicTo(w * .42f, h * .65f, w * .42f, h * .52f, w * .55f, h * .40f);
-            route.cubicTo(w * .65f, h * .30f, w * .60f, h * .13f, w * .67f, 0);
-            canvas.drawPath(route, paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
     }
 }

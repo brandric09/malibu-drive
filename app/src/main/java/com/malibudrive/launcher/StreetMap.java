@@ -1,0 +1,214 @@
+package com.malibudrive.launcher;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.location.Location;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.LruCache;
+import android.view.View;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * A real street map that follows the car, from OpenStreetMap. Only the squares on screen are
+ * fetched, and they are kept on the radio, so streets already driven also show without internet.
+ */
+final class StreetMap extends View {
+    private static final int TILE = 256;
+    private static final float ENLARGE = 1.5f;   // street names readable from the driver's seat
+    private static final long KEEP = 30L * 24 * 3600_000;
+    private static final ExecutorService WORK = Executors.newFixedThreadPool(2);
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final LruCache<String, Bitmap> TILES = new LruCache<>(30);
+    private static final Map<String, Long> RETRY = new HashMap<>();
+    private static final Set<String> COMING = new HashSet<>();
+    private static StreetMap shown;
+    private static boolean offline;
+
+    // Kept between screens, so returning home does not start from nothing.
+    private static double lat = Double.NaN, lon, fromLat, fromLon;
+    private static float bearing = Float.NaN;
+    private static boolean exact;
+    private static long movedAt;
+    private static int zoom = 16;
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final Paint ground = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Path arrow = new Path();
+    private final RectF box = new RectF();
+    private final boolean day;
+    private final float unit;
+    private final Runnable onReady;
+    private String waiting = "Finding your location...";
+    private boolean ready;
+
+    StreetMap(Context context, boolean day, Runnable onReady) {
+        super(context);
+        this.day = day;
+        this.onReady = onReady;
+        unit = getResources().getDisplayMetrics().density;
+        // Night: light and dark swapped, colours kept, slightly dimmed.
+        if (!day) ground.setColorFilter(new ColorMatrixColorFilter(new float[] {
+                0.49f, -1.21f, -0.12f, 0, 225, -0.36f, -0.36f, -0.12f, 0, 225, -0.36f, -1.21f, 0.73f, 0, 225, 0, 0, 0, 1, 0}));
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); shown = this; }
+    @Override protected void onDetachedFromWindow() { if (shown == this) shown = null; super.onDetachedFromWindow(); }
+
+    /** True once streets are on screen. */
+    boolean ready() { return ready; }
+
+    void waitingFor(String words) { if (!words.equals(waiting)) { waiting = words; invalidate(); } }
+
+    /** A place remembered from the last drive, until the first real position. */
+    void startAt(double a, double o) {
+        if (!Double.isNaN(lat) || Double.isNaN(a)) return;
+        lat = fromLat = a; lon = fromLon = o;
+        invalidate();
+    }
+
+    void moveTo(Location l) {
+        double[] now = place();
+        boolean first = Double.isNaN(lat) || Outside.miles(lat, lon, l.getLatitude(), l.getLongitude()) > 0.5;
+        lat = l.getLatitude(); lon = l.getLongitude();
+        fromLat = first ? lat : now[0]; fromLon = first ? lon : now[1];
+        movedAt = SystemClock.uptimeMillis();
+        exact = !l.hasAccuracy() || l.getAccuracy() < 200;
+        float speed = l.hasSpeed() ? l.getSpeed() : 0;
+        if (l.hasBearing() && speed > 1.5f) bearing = l.getBearing();
+        if (speed > 22) zoom = 15; else if (speed < 17) zoom = 16;   // see further ahead on highways
+        invalidate();
+    }
+
+    /** Glides from one position to the next instead of jumping. */
+    private static double[] place() {
+        double part = Math.min(1, Math.max(0, (SystemClock.uptimeMillis() - movedAt) / 900.0));
+        return new double[] {fromLat + (lat - fromLat) * part, fromLon + (lon - fromLon) * part};
+    }
+
+    /** Position in tiles from the map's top left corner. */
+    static double[] tile(double lat, double lon, int zoom) {
+        double n = 1 << zoom, r = Math.toRadians(lat);
+        return new double[] {(lon + 180) / 360 * n, (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n};
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        float w = getWidth(), h = getHeight(), side = TILE * ENLARGE * unit;
+        c.drawColor(day ? 0xFFEDEAE2 : 0xFF161B24);
+        if (Double.isNaN(lat)) { words(c, waiting); return; }
+        double[] at = place(), center = tile(at[0], at[1], zoom);
+        int count = 1 << zoom, drawn = 0;
+        for (int x = (int) Math.floor(center[0] - w / 2 / side); x <= center[0] + w / 2 / side; x++)
+            for (int y = (int) Math.floor(center[1] - h / 2 / side); y <= center[1] + h / 2 / side; y++) {
+                if (y < 0 || y >= count) continue;
+                Bitmap b = square(zoom, Math.floorMod(x, count), y);
+                if (b == null) continue;
+                drawn++;
+                float left = (float) ((x - center[0]) * side) + w / 2, top = (float) ((y - center[1]) * side) + h / 2;
+                box.set(left, top, left + side + 0.5f, top + side + 0.5f);
+                c.drawBitmap(b, null, box, ground);
+            }
+        if (drawn > 0 && !ready) { ready = true; post(onReady); }
+        if (drawn == 0) { words(c, offline ? "The map needs internet" : "Loading map..."); return; }
+        if (exact) car(c, w / 2, h / 2);
+        credit(c, w, h);
+        if (SystemClock.uptimeMillis() - movedAt < 900 && (fromLat != lat || fromLon != lon)) postInvalidateOnAnimation();
+    }
+
+    private void car(Canvas c, float x, float y) {
+        float r = 15 * unit;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x332F63D6); c.drawCircle(x, y, r * 2.1f, paint);
+        paint.setColor(0xFFFFFFFF); c.drawCircle(x, y, r * 1.2f, paint);
+        paint.setColor(0xFF2F63D6); c.drawCircle(x, y, r, paint);
+        if (Float.isNaN(bearing)) return;
+        c.save();
+        c.rotate(bearing, x, y);
+        arrow.rewind();
+        arrow.moveTo(x, y - r * .72f); arrow.lineTo(x + r * .55f, y + r * .55f);
+        arrow.lineTo(x, y + r * .25f); arrow.lineTo(x - r * .55f, y + r * .55f); arrow.close();
+        paint.setColor(0xFFFFFFFF); c.drawPath(arrow, paint);
+        c.restore();
+    }
+
+    private void credit(Canvas c, float w, float h) {
+        String text = "© OpenStreetMap";
+        paint.setTextSize(11 * unit);
+        float wide = paint.measureText(text);
+        paint.setColor(day ? 0xCCFFFFFF : 0xB3000000);
+        c.drawRoundRect(w - wide - 34 * unit, h - 25 * unit, w - 18 * unit, h - 7 * unit, 6 * unit, 6 * unit, paint);
+        paint.setColor(day ? 0xFF333333 : 0xFFD5DAE3);
+        c.drawText(text, w - wide - 26 * unit, h - 12 * unit, paint);
+    }
+
+    private void words(Canvas c, String text) {
+        paint.setTextSize(19 * unit);
+        paint.setColor(day ? 0xFF3D4452 : 0xFFC3CAD8);
+        c.drawText(text, (getWidth() - paint.measureText(text)) / 2, getHeight() * 0.42f, paint);
+    }
+
+    private Bitmap square(int z, int x, int y) {
+        String name = z + "/" + x + "/" + y;
+        Bitmap b = TILES.get(name);
+        Long wait = RETRY.get(name);
+        if (b != null || COMING.contains(name) || wait != null && SystemClock.elapsedRealtime() < wait) return b;
+        COMING.add(name);
+        File folder = new File(getContext().getCacheDir(), "streets"), file = new File(folder, z + "_" + x + "_" + y + ".png");
+        WORK.execute(() -> {
+            Bitmap found = file.isFile() ? BitmapFactory.decodeFile(file.getPath()) : null;
+            boolean failed = false;
+            if (found == null || System.currentTimeMillis() - file.lastModified() > KEEP) {
+                try {
+                    byte[] data = Net.get("https://tile.openstreetmap.org/" + name + ".png", 1024 * 1024);
+                    Bitmap fresh = BitmapFactory.decodeByteArray(data, 0, data.length);
+                    if (fresh != null) { found = fresh; save(folder, file, data); }
+                } catch (IOException e) { failed = true; }   // an old square is still better than none
+            }
+            Bitmap done = found;
+            boolean lost = failed && done == null;
+            MAIN.post(() -> {
+                COMING.remove(name);
+                offline = lost;
+                if (done != null) { TILES.put(name, done); RETRY.remove(name); }
+                else {
+                    if (RETRY.size() > 500) RETRY.clear();
+                    RETRY.put(name, SystemClock.elapsedRealtime() + 15_000);
+                    MAIN.postDelayed(() -> { if (shown != null) shown.invalidate(); }, 15_500);
+                }
+                if (shown != null) shown.invalidate();
+            });
+        });
+        return null;
+    }
+
+    private static synchronized void save(File folder, File file, byte[] data) {
+        folder.mkdirs();
+        File[] all = folder.listFiles();
+        if (all != null && all.length > 4000) {   // roughly 60 MB
+            Arrays.sort(all, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+            for (int i = 0; i < 1000; i++) all[i].delete();
+        }
+        File part = new File(folder, file.getName() + "." + Thread.currentThread().getId());
+        try (OutputStream out = new FileOutputStream(part)) { out.write(data); }
+        catch (IOException e) { part.delete(); return; }
+        if (!part.renameTo(file)) part.delete();
+    }
+}
