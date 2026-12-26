@@ -39,6 +39,7 @@ public class LauncherUiTest {
         if (controller != null) controller.pause().stop().destroy();
         MediaAccess.closeAlert();
         MediaAccess.navTitle = MediaAccess.navText = null;
+        MediaAccess.route = null;
     }
 
     private View findText(View node, String target) {
@@ -231,6 +232,16 @@ public class LauncherUiTest {
         tap("View");
         assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
         assertNull(find("Check your car"));
+    }
+
+    @Test public void openHeadunitDirections() {
+        HeadunitRoute r = HeadunitRoute.of(4, 2, "Turn", 480, "Main St", "5:30 PM", 720, 6500, "725 Circle Dr");
+        assertEquals("→", r.arrow);
+        assertEquals("0.3 mi", r.distance);
+        assertEquals("Turn right onto Main St", r.road);
+        assertEquals("Arrive 5:30 PM · 12 min · 4.0 mi · 725 Circle Dr", r.trip);
+        assertEquals("300 ft", HeadunitRoute.distance(90));
+        assertNull(HeadunitRoute.of(0, 3, "Action", -1, "", "", -1, -1, ""));
     }
 
     @Test public void homeButtonClosesPopUps() {

@@ -1,0 +1,58 @@
+package com.malibudrive.launcher;
+
+import java.util.Locale;
+
+/** Turns Open Headunit's shared Android Auto directions into short text. Pure and testable. */
+final class HeadunitRoute {
+    static final String PACKAGE = "com.andrerinas.headunitrevived";
+    static final String NAVIGATION = PACKAGE + ".NAVIGATION_UPDATE";
+    static final String SESSION = PACKAGE + ".SESSION_STATE";
+
+    final String arrow, distance, road, trip;
+
+    private HeadunitRoute(String arrow, String distance, String road, String trip) {
+        this.arrow = arrow; this.distance = distance; this.road = road; this.trip = trip;
+    }
+
+    /** Null means no route. event and side are the wire values documented by Open Headunit. */
+    static HeadunitRoute of(int event, int side, String action, int meters, String road,
+                            String arrival, long seconds, int totalMeters, String destination) {
+        boolean noTurn = event <= 0 && meters < 0 && empty(road);
+        if (noTurn && empty(arrival) && seconds < 0 && totalMeters < 0 && empty(destination)) return null;
+        String turn = empty(action) || event <= 0 ? "Continue" : action;
+        if ((event >= 3 && event <= 10) && side == 1) turn += " left";
+        if ((event >= 3 && event <= 10) && side == 2) turn += " right";
+        if (!empty(road)) turn += event == 19 ? ": " + road : " onto " + road;
+        StringBuilder trip = new StringBuilder();
+        if (!empty(arrival)) add(trip, "Arrive " + arrival);
+        if (seconds >= 0) add(trip, time(seconds));
+        if (totalMeters >= 0) add(trip, distance(totalMeters));
+        if (!empty(destination)) add(trip, destination);
+        return new HeadunitRoute(arrow(event, side), meters < 0 ? "" : distance(meters), turn,
+                trip.length() == 0 ? "Android Auto" : trip.toString());
+    }
+
+    private static String arrow(int event, int side) {
+        boolean left = side == 1, right = side == 2;
+        if (event == 19) return "◉";
+        if (event == 6) return left ? "↶" : right ? "↷" : "↻";
+        if (event >= 11 && event <= 13) return "↻";
+        if (event == 3 || event == 7 || event == 8 || event == 9 || event == 10) return left ? "↖" : right ? "↗" : "↑";
+        if (event == 4 || event == 5) return left ? "←" : right ? "→" : "↑";
+        return "↑";
+    }
+
+    static String distance(int meters) {
+        double miles = meters / 1609.344;
+        if (miles < 0.1) return Math.round(meters * 3.28084 / 50) * 50 + " ft";
+        return String.format(Locale.US, miles < 10 ? "%.1f mi" : "%.0f mi", miles);
+    }
+
+    private static String time(long seconds) {
+        long minutes = Math.max(1, Math.round(seconds / 60.0));
+        return minutes < 60 ? minutes + " min" : minutes / 60 + " hr " + minutes % 60 + " min";
+    }
+
+    private static boolean empty(String s) { return s == null || s.trim().isEmpty(); }
+    private static void add(StringBuilder b, String s) { if (b.length() > 0) b.append(" · "); b.append(s); }
+}

@@ -27,6 +27,8 @@ public final class MediaAccess extends NotificationListenerService {
     }
 
     static String navTitle, navText;
+    /** Android Auto directions shared by Open Headunit; null when there is no route. */
+    static HeadunitRoute route;
     static Runnable onNav;
     static final String MAPS = "com.google.android.apps.maps";
 

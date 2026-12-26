@@ -84,6 +84,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private AlertDialog obdDialog;
     private int bg, card, text, muted, border, accent, accentSoft;
 
+    private ImageView songArt;
     private TextView songTitle, songArtist, playButton;
     private boolean songKnown;
     private MediaSessionManager sessions;
@@ -118,8 +119,28 @@ public final class MainActivity extends Activity implements SensorEventListener 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         lightSensor = sensorManager == null ? null : sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+        // Kept while the launcher is behind Android Auto, so the route is ready on return.
+        android.content.IntentFilter shared = new android.content.IntentFilter(HeadunitRoute.NAVIGATION);
+        shared.addAction(HeadunitRoute.SESSION);
+        registerReceiver(headunit, shared);
         showHome();
     }
+
+    private final android.content.BroadcastReceiver headunit = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent i) {
+            if (HeadunitRoute.SESSION.equals(i.getAction())) {
+                String state = i.getStringExtra("state");
+                if (!"disconnected".equals(state) && !"failed".equals(state)) return;
+                MediaAccess.route = null;
+            } else {
+                MediaAccess.route = HeadunitRoute.of(i.getIntExtra("next_event_type", 0), i.getIntExtra("turn_side", 3),
+                        i.getStringExtra("action_text"), i.getIntExtra("distance_meters", -1), i.getStringExtra("road"),
+                        i.getStringExtra("estimated_arrival"), i.getLongExtra("total_time_seconds", -1),
+                        i.getIntExtra("total_distance_meters", -1), i.getStringExtra("destination"));
+            }
+            if (resumed) showRoute();
+        }
+    };
 
     @Override protected void onResume() {
         super.onResume();
@@ -180,6 +201,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     @Override protected void onDestroy() {
+        unregisterReceiver(headunit);
         if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
         super.onDestroy();
     }
@@ -343,13 +365,40 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navText = label("", 14, onAccent, false);
         navLabel.addView(navTitle);
         navLabel.addView(navText);
-        showRoute();
         FrameLayout.LayoutParams navTextLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         navTextLp.setMargins(dp(14), 0, dp(14), dp(14));
         navigation.addView(navLabel, navTextLp);
+        navShortcut = navLabel;
+        routeCard = new LinearLayout(this);
+        routeCard.setOrientation(LinearLayout.VERTICAL);
+        routeCard.setGravity(Gravity.CENTER_VERTICAL);
+        routeCard.setPadding(dp(24), dp(12), dp(24), dp(12));
+        routeCard.setBackgroundColor(Color.parseColor(day ? "#F2E6EEFF" : "#F2121A2C"));
+        LinearLayout next = row();
+        next.setGravity(Gravity.CENTER_VERTICAL);
+        routeArrow = label("", 76, accent, true);
+        next.addView(routeArrow);
+        routeDistance = label("", 52, text, true);
+        LinearLayout.LayoutParams distanceLp = new LinearLayout.LayoutParams(0, -2, 1);
+        distanceLp.leftMargin = dp(18);
+        next.addView(routeDistance, distanceLp);
+        routeCard.addView(next);
+        routeRoad = label("", 24, text, true);
+        routeRoad.setSingleLine(false);
+        routeRoad.setMaxLines(2);
+        routeCard.addView(routeRoad);
+        routeTrip = label("", 17, muted, false);
+        routeTrip.setSingleLine(false);
+        routeTrip.setMaxLines(2);
+        LinearLayout.LayoutParams tripLp = new LinearLayout.LayoutParams(-1, -2);
+        tripLp.topMargin = dp(8);
+        routeCard.addView(routeTrip, tripLp);
+        navigation.addView(routeCard, new FrameLayout.LayoutParams(-1, -1));
+        showRoute();
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
         navigation.setOnClickListener(v -> {
             // While a route is showing, go back to that route.
+            if (MediaAccess.route != null && launchPackage(HeadunitRoute.PACKAGE)) return;
             if (MediaAccess.navTitle == null || !launchPackage(MediaAccess.MAPS))
                 openShortcut("navigation", "Choose your navigation app");
         });
@@ -360,6 +409,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.setPadding(dp(20), dp(18), dp(20), dp(18));
         music.setBackground(surface(32));
         music.setOnClickListener(v -> {
+            if (!songAccess() && openSongAccess()) return;
             // Open the app whose song is on the card.
             if (!songKnown || !launchPackage(player.getPackageName())) openShortcut("music", "Choose your music app");
         });
@@ -370,6 +420,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout details = row();
         details.setGravity(Gravity.CENTER_VERTICAL);
         ImageView art = new ImageView(this);
+        songArt = art;
+        art.setClipToOutline(true);
         art.setImageDrawable(new LineIcon("music", Color.WHITE, dp(44)));
         art.setScaleType(ImageView.ScaleType.CENTER);
         GradientDrawable cover = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -419,10 +471,22 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showAlert();
     }
 
-    private TextView navTitle, navText;
+    private TextView navTitle, navText, routeArrow, routeDistance, routeRoad, routeTrip;
+    private View navShortcut;
+    private LinearLayout routeCard;
 
     private void showRoute() {
-        if (navTitle == null) return;
+        if (navTitle == null || routeCard == null) return;
+        HeadunitRoute route = MediaAccess.route;
+        routeCard.setVisibility(route == null ? View.GONE : View.VISIBLE);
+        navShortcut.setVisibility(route == null ? View.VISIBLE : View.GONE);
+        if (route != null) {
+            routeArrow.setText(route.arrow);
+            routeDistance.setText(route.distance);
+            routeRoad.setText(route.road);
+            routeTrip.setText(route.trip);
+            return;
+        }
         boolean routing = MediaAccess.navTitle != null;
         navTitle.setText(routing ? MediaAccess.navTitle : "Navigate  ›");
         navText.setText(routing ? MediaAccess.navText : "Open your maps app");
@@ -562,18 +626,37 @@ public final class MainActivity extends Activity implements SensorEventListener 
         String title = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_TITLE);
         String artist = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_ARTIST);
         boolean known = title != null && !title.trim().isEmpty();
+        // Open Headunit's stand-in text while its song sharing is off.
+        if (known && player.getPackageName().equals(HeadunitRoute.PACKAGE) && "Video".equals(title) && "Connected".equals(artist)) {
+            title = "Android Auto";
+            artist = "Connected";
+        }
+        android.graphics.Bitmap cover = !known ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        if (cover != null) {
+            songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            songArt.setImageBitmap(cover);
+        } else {
+            songArt.setScaleType(ImageView.ScaleType.CENTER);
+            songArt.setImageDrawable(new LineIcon("music", Color.WHITE, dp(44)));
+        }
         songKnown = known;
         songTitle.setText(known ? title : "Your music");
-        songArtist.setText(!known ? "Tap to open" : artist == null ? "" : artist);
+        songArtist.setText(!known ? (songAccess() ? "Tap to open" : "Tap to turn on song names") : artist == null ? "" : artist);
         if (playButton != null) {
             PlaybackState state = player == null ? null : player.getPlaybackState();
             playButton.setText(state == null ? "▶ / Ⅱ" : state.getState() == PlaybackState.STATE_PLAYING ? "Ⅱ" : "▶");
         }
     }
 
-    private void openSongAccess() {
-        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
-        catch (ActivityNotFoundException | SecurityException e) { toast("This screen has no notification access setting."); }
+    private boolean songAccess() {
+        String allowed = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        return allowed != null && allowed.contains(getPackageName() + "/");
+    }
+
+    private boolean openSongAccess() {
+        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); return true; }
+        catch (ActivityNotFoundException | SecurityException e) { toast("This screen has no notification access setting."); return false; }
     }
 
     private void addControl(LinearLayout row, String text, String description, boolean main, int key) {

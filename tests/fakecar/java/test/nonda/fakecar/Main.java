@@ -18,9 +18,12 @@ public final class Main extends Activity {
             @Override public void onPlay() { state(PlaybackState.STATE_PLAYING); }
             @Override public void onPause() { state(PlaybackState.STATE_PAUSED); }
         });
+        android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
+        art.eraseColor(0xFFE0703A);
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, "Test Song With A Long Name")
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Artist").build());
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Artist")
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).build());
         state(PlaybackState.STATE_PLAYING);
         session.setActive(true);
         NotificationManager nm = getSystemService(NotificationManager.class);
