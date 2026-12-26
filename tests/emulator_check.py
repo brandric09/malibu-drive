@@ -120,6 +120,8 @@ if colours < 150: fails.append(f"street map not drawn: {colours} colours")
 before = pixels().crop((40, 90, 540, 300)).tobytes()
 for k in range(5): adb("emu", "geo", "fix", str(-89.99 + .002 * k), "38.215"); time.sleep(2)
 time.sleep(4); shot("drove")
+for k in range(5): adb("emu", "geo", "fix", "-89.9905", str(38.216 - .0007 * k)); time.sleep(2)
+time.sleep(2); shot("south")
 if before == pixels().crop((40, 90, 540, 300)).tobytes(): fails.append("street map does not follow the car")
 tap("Day"); time.sleep(3); shot("nightmap"); tap("Night"); time.sleep(3)
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 2 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr' --es estimated_arrival '6:45PM'"); time.sleep(2)
@@ -127,7 +129,7 @@ want("0.3 mi", "turn on street map"); want("Turn right onto Red Bud Dr", "road o
 # A real town about 15 miles away: the line needs the address, the road services and a matching length.
 for m in (21000, 23500, 26500, 30000):
     adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + f" --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'S Main St' --es estimated_arrival '2:48 PM' --el total_time_seconds 1080 --ei total_distance_meters {m} --es destination 'Waterloo, IL'")
-    adb("emu", "geo", "fix", str(-89.99 + m / 1e7), "38.21"); time.sleep(9)
+    adb("emu", "geo", "fix", "-89.992", str(38.21 + m / 1e8)); time.sleep(9)
     blue = sum(n for n, p in pixels().crop((30, 180, 560, 440)).getcolors(1 << 20) if p[2] > 215 and p[0] < 110 and 90 < p[1] < 160)
     print("LINE", m, blue); shot(f"line{m}")
     if blue > 400: break

@@ -325,6 +325,13 @@ public class LauncherUiTest {
         assertEquals(2, RouteLine.nearest(line, 37.005, -94.6));
     }
 
+    @Test public void mapTurnsTheShortWay() {
+        assertEquals(180, StreetMap.direction(37.01, -94.7, 37.0, -94.7), 0.01);
+        assertEquals(90, StreetMap.direction(37, -94.71, 37, -94.7), 0.01);
+        assertEquals(20, StreetMap.turn(350, 10), 0.01);
+        assertEquals(-20, StreetMap.turn(10, 350), 0.01);
+    }
+
     @Test public void lastSongShowsUntilTheNextOne() {
         assertEquals("35 min · 6.2 mi · 2:48 PM", HeadunitRoute.of(4, 1, "Turn", 90, "A", "2:48 PM", 2100, 10000, "").summary);
         assertTrue(Covers.blank(null));

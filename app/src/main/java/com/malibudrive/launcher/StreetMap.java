@@ -44,7 +44,8 @@ final class StreetMap extends View {
 
     // Kept between screens, so returning home does not start from nothing.
     private static double lat = Double.NaN, lon, fromLat, fromLon;
-    private static float bearing = Float.NaN;
+    /** Direction of travel; the map turns so that this is always up. */
+    private static float bearing = Float.NaN, fromBearing;
     private static boolean exact;
     private static long movedAt;
     private static int zoom = 16;
@@ -87,13 +88,18 @@ final class StreetMap extends View {
 
     void moveTo(Location l) {
         double[] now = place();
+        float turned = heading();
+        double oldLat = lat, oldLon = lon, step = Double.isNaN(lat) ? 0 : Outside.miles(lat, lon, l.getLatitude(), l.getLongitude()) * 1609.344;
         boolean first = Double.isNaN(lat) || Outside.miles(lat, lon, l.getLatitude(), l.getLongitude()) > 0.5;
         lat = l.getLatitude(); lon = l.getLongitude();
         fromLat = first ? lat : now[0]; fromLon = first ? lon : now[1];
         movedAt = SystemClock.uptimeMillis();
         exact = !l.hasAccuracy() || l.getAccuracy() < 200;
         speed = l.hasSpeed() ? l.getSpeed() : 0;
+        // Standing still, a position wanders and says nothing about direction.
         if (l.hasBearing() && speed > 1.5f) bearing = l.getBearing();
+        else if (!l.hasBearing() && !first && exact && step > 12) bearing = direction(oldLat, oldLon, lat, lon);
+        fromBearing = Float.isNaN(turned) ? bearing : turned;
         if (speed > 22) zoom = 15; else if (speed < 17) zoom = 16;   // see further ahead on highways
         invalidate();
     }
@@ -102,6 +108,20 @@ final class StreetMap extends View {
     private static double[] place() {
         double part = Math.min(1, Math.max(0, (SystemClock.uptimeMillis() - movedAt) / 900.0));
         return new double[] {fromLat + (lat - fromLat) * part, fromLon + (lon - fromLon) * part};
+    }
+
+    /** The turn shown right now, always the short way round. */
+    private static float heading() {
+        if (Float.isNaN(bearing)) return bearing;
+        float part = Math.min(1, Math.max(0, (SystemClock.uptimeMillis() - movedAt) / 900f));
+        return fromBearing + turn(fromBearing, bearing) * part;
+    }
+
+    /** Degrees from one direction to another, between -180 and 180. */
+    static float turn(float from, float to) { return ((to - from) % 360 + 540) % 360 - 180; }
+
+    static float direction(double a, double b, double c, double d) {
+        return (float) ((Math.toDegrees(Math.atan2((d - b) * Math.cos(Math.toRadians(a)), c - a)) + 360) % 360);
     }
 
     /** Position in tiles from the map's top left corner. */
@@ -116,22 +136,30 @@ final class StreetMap extends View {
         if (Double.isNaN(lat)) { words(c, waiting); return; }
         double[] at = place(), center = tile(at[0], at[1], zoom);
         int count = 1 << zoom, drawn = 0;
-        for (int x = (int) Math.floor(center[0] - w / 2 / side); x <= center[0] + w / 2 / side; x++)
-            for (int y = (int) Math.floor(center[1] - h / 2 / side); y <= center[1] + h / 2 / side; y++) {
+        float turned = heading();
+        boolean ahead = !Float.isNaN(turned);
+        // The car sits low, so more of the road ahead shows.
+        float cx = w / 2, cy = ahead ? h * 0.66f : h / 2, reach = ahead ? (float) Math.hypot(cx, cy) : 0;
+        float wide = ahead ? reach : cx, tall = ahead ? reach : cy;
+        c.save();
+        if (ahead) c.rotate(-turned, cx, cy);
+        for (int x = (int) Math.floor(center[0] - wide / side); x <= center[0] + wide / side; x++)
+            for (int y = (int) Math.floor(center[1] - tall / side); y <= center[1] + tall / side; y++) {
                 if (y < 0 || y >= count) continue;
                 Bitmap b = square(zoom, Math.floorMod(x, count), y);
                 if (b == null) continue;
                 drawn++;
-                float left = (float) ((x - center[0]) * side) + w / 2, top = (float) ((y - center[1]) * side) + h / 2;
+                float left = (float) ((x - center[0]) * side) + cx, top = (float) ((y - center[1]) * side) + cy;
                 box.set(left, top, left + side + 0.5f, top + side + 0.5f);
                 c.drawBitmap(b, null, box, ground);
             }
         if (drawn > 0 && !ready) { ready = true; post(onReady); }
-        if (drawn > 0 && line != null) road(c, center, w, h, side);
+        if (drawn > 0 && line != null) road(c, center, cx, cy, side);
+        c.restore();
         if (drawn == 0) { words(c, offline ? "The map needs internet" : "Loading map..."); return; }
-        if (exact) car(c, w / 2, h / 2);
+        if (exact) car(c, cx, cy);
         credit(c, w, h);
-        if (SystemClock.uptimeMillis() - movedAt < 900 && (fromLat != lat || fromLon != lon)) postInvalidateOnAnimation();
+        if (SystemClock.uptimeMillis() - movedAt < 900 && (fromLat != lat || fromLon != lon || ahead && fromBearing != bearing)) postInvalidateOnAnimation();
     }
 
     private double[] line;
@@ -142,19 +170,19 @@ final class StreetMap extends View {
     void route(double[] points) { if (line != points) { line = points; invalidate(); } }
 
     /** The way ahead in blue, from the car on, with a pin at the end. */
-    private void road(Canvas c, double[] center, float w, float h, float side) {
+    private void road(Canvas c, double[] center, float cx, float cy, float side) {
         road.rewind();
-        road.moveTo(w / 2, h / 2);
-        float x = 0, y = 0, lastX = w / 2, lastY = h / 2;
+        road.moveTo(cx, cy);
+        float x = 0, y = 0, lastX = cx, lastY = cy;
         for (int i = RouteLine.nearest(line, lat, lon) + 2; i + 1 < line.length; i += 2) {
             double[] t = tile(line[i], line[i + 1], zoom);
-            x = (float) ((t[0] - center[0]) * side) + w / 2;
-            y = (float) ((t[1] - center[1]) * side) + h / 2;
+            x = (float) ((t[0] - center[0]) * side) + cx;
+            y = (float) ((t[1] - center[1]) * side) + cy;
             if (Math.abs(x - lastX) + Math.abs(y - lastY) < 3 && i + 3 < line.length) continue;
             road.lineTo(x, y);
             lastX = x; lastY = y;
             // Far outside the card nothing is visible, and huge paths draw slowly.
-            if (Math.abs(x - w / 2) > w * 3 || Math.abs(y - h / 2) > h * 4) break;
+            if (Math.abs(x - cx) > cx * 6 || Math.abs(y - cy) > cy * 6) break;
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeJoin(Paint.Join.ROUND);
@@ -163,8 +191,8 @@ final class StreetMap extends View {
         paint.setStrokeWidth(10 * unit); paint.setColor(0xFF4C7DFF); c.drawPath(road, paint);
         paint.setStyle(Paint.Style.FILL);
         double[] end = tile(line[line.length - 2], line[line.length - 1], zoom);
-        x = (float) ((end[0] - center[0]) * side) + w / 2;
-        y = (float) ((end[1] - center[1]) * side) + h / 2;
+        x = (float) ((end[0] - center[0]) * side) + cx;
+        y = (float) ((end[1] - center[1]) * side) + cy;
         paint.setColor(0xFFFFFFFF); c.drawCircle(x, y, 14 * unit, paint);
         paint.setColor(0xFFD93025); c.drawCircle(x, y, 11 * unit, paint);
         paint.setColor(0xFFFFFFFF); c.drawCircle(x, y, 4 * unit, paint);
@@ -177,13 +205,10 @@ final class StreetMap extends View {
         paint.setColor(0xFFFFFFFF); c.drawCircle(x, y, r * 1.2f, paint);
         paint.setColor(0xFF2F63D6); c.drawCircle(x, y, r, paint);
         if (Float.isNaN(bearing)) return;
-        c.save();
-        c.rotate(bearing, x, y);
         arrow.rewind();
         arrow.moveTo(x, y - r * .72f); arrow.lineTo(x + r * .55f, y + r * .55f);
         arrow.lineTo(x, y + r * .25f); arrow.lineTo(x - r * .55f, y + r * .55f); arrow.close();
         paint.setColor(0xFFFFFFFF); c.drawPath(arrow, paint);
-        c.restore();
     }
 
     private void credit(Canvas c, float w, float h) {
