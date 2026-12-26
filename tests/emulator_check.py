@@ -49,7 +49,15 @@ def shot(name):
 adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
 adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(1.2); shot("intro1"); time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
 start(); print("HOME", focus(), texts()); shot("home")
-start(); tap("All apps"); shot("apps"); want("Calendar", "first app has its name")
+start(); tap("All apps"); shot("apps")
+def first_name():
+    # The text reader skips a grid's first cell, so look at the picture: letters stand out from the panel.
+    import io
+    from PIL import Image
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
+    low, high = Image.open(io.BytesIO(raw)).convert("L").crop((78, 196, 152, 214)).getextrema()
+    print("FIRST", low, high); return high - low > 90
+if not first_name(): fails.append("first app has no name")
 # Force day for one picture, then put automatic-by-clock behaviour back by reinstalling data.
 start(); tap("Night"); shot("day"); adb("shell", "pm", "clear", PKG)
 adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(6)
