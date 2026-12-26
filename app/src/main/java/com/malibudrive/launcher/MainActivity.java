@@ -467,18 +467,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             line.setShadowLayer(dp(4), 0, dp(1), 0xB3000000);
             words.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
-        songProgress = new LinearLayout(this);
-        songProgress.setOrientation(LinearLayout.VERTICAL);
-        songProgress.setPadding(0, dp(6), 0, 0);
         songBar = new SongBar(this);
-        songProgress.addView(songBar, new LinearLayout.LayoutParams(-1, dp(14)));
-        LinearLayout times = row();
-        songNow = label("", 13, Color.WHITE, false);
-        songEnd = label("", 13, Color.WHITE, false);
-        times.addView(songNow, new LinearLayout.LayoutParams(0, -2, 1));
-        times.addView(songEnd);
-        songProgress.addView(times, new LinearLayout.LayoutParams(-1, -2));
-        words.addView(songProgress, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(32));
+        barLp.topMargin = dp(6);
+        words.addView(songBar, barLp);
 
         LinearLayout controls = row();
         controls.setGravity(Gravity.CENTER);
@@ -804,9 +796,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         row.addView(t, lp);
     }
 
-    private LinearLayout songProgress;
     private SongBar songBar;
-    private TextView songNow, songEnd;
     private boolean songFromNotice;
 
     /** Once a second while a song with a known length plays on the visible home screen. */
@@ -819,7 +809,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     /** Draws the position; true while it is moving. */
     private boolean showProgress() {
-        if (songProgress == null) return false;
+        if (songBar == null) return false;
         PlaybackState state = player == null ? null : player.getPlaybackState();
         MediaMetadata data = player == null ? null : player.getMetadata();
         long length = 0, at = 0;
@@ -834,12 +824,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (playing && state.getLastPositionUpdateTime() > 0)
                 at += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
         }
-        songProgress.setVisibility(length > 0 ? View.VISIBLE : View.GONE);
+        songBar.setVisibility(length > 0 ? View.VISIBLE : View.GONE);
         if (length <= 0) return false;
         at = Math.min(at, length);
         songBar.show(at, length);
-        songNow.setText(SongBar.clock(at));
-        songEnd.setText(SongBar.clock(length));
         return playing;
     }
 

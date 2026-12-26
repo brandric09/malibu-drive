@@ -6,10 +6,14 @@ import android.graphics.Paint;
 import android.view.View;
 import java.util.Locale;
 
-/** Thin progress line with a round marker. Shows where the song is; it cannot be dragged. */
+/**
+ * Thin progress line with a round marker and the times under it. It cannot be dragged. The times are
+ * painted rather than being text views, so a new second costs one small redraw and no layout.
+ */
 final class SongBar extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float part;
+    private String now = "", end = "";
 
     SongBar(Context context) {
         super(context);
@@ -18,14 +22,16 @@ final class SongBar extends View {
     }
 
     void show(long position, long duration) {
-        float now = duration <= 0 ? 0 : Math.max(0, Math.min(1, (float) position / duration));
-        if (now == part) return;
-        part = now;
+        String at = clock(position), length = clock(duration);
+        if (at.equals(now) && length.equals(end)) return;
+        part = duration <= 0 ? 0 : Math.max(0, Math.min(1, (float) position / duration));
+        now = at;
+        end = length;
         invalidate();
     }
 
     @Override protected void onDraw(Canvas c) {
-        float h = getHeight(), y = h / 2, r = h * 0.42f, left = r, right = getWidth() - r, x = left + (right - left) * part;
+        float h = getHeight() * 0.45f, y = h / 2, r = h * 0.42f, left = r, right = getWidth() - r, x = left + (right - left) * part;
         paint.setStrokeWidth(h * 0.28f);
         paint.setColor(0x66FFFFFF);
         c.drawLine(x, y, right, y, paint);
@@ -35,6 +41,11 @@ final class SongBar extends View {
         c.drawCircle(x, y, r, paint);
         paint.setColor(0xFFF04452);
         c.drawCircle(x, y, r * 0.72f, paint);
+        paint.setColor(0xFFFFFFFF);
+        paint.setTextSize(getHeight() * 0.42f);
+        float base = getHeight() - paint.descent();
+        c.drawText(now, 0, base, paint);
+        c.drawText(end, getWidth() - paint.measureText(end), base, paint);
     }
 
     static String clock(long ms) {
