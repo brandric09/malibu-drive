@@ -158,3 +158,12 @@ EVIDENCE: 22 screen tests, logic tests (four-code reply), emulator tap-through w
 NOT VERIFIED ON THE RADIO: everything vendor-dependent (ZLink, Open Headunit, radio, camera, ZUS adapter, real Maps route, speed).
 KNOWN COSMETIC: bottom edge of the Home pill in Settings is slightly clipped.
 NEXT: owner installs from the release while parked.
+
+## Checkpoint 2026-12-25 18:45 CST: Android Auto song and directions
+BASELINE: 93cf770, run 51870843775 = success; release "latest" updated from it (0.4-test).
+ON THE RADIO (owner photo and video): 0.2-test runs, night mode correct; Android Auto connects through Open Headunit.
+CORRECTION: phone directions CAN reach the home screen. Open Headunit 4.2.2 (GitHub build) shares them with chosen apps. The live map picture still cannot.
+CHANGES: package is now com.malibudrive.home, so it installs beside the old one and offers to remove it; direction card; song cover art; card says when song access is off.
+EVIDENCE: 23 screen tests; emulator end to end using Open Headunit's documented broadcast, a stand-in player, and removal of a stand-in old version.
+NOT VERIFIED ON THE RADIO: real song and directions from Open Headunit.
+NEXT: owner installs, turns on "AA now playing on media session" and "Share navigation with apps" in Open Headunit.
