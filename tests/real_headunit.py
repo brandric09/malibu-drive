@@ -48,5 +48,7 @@ print("STEP graphics rail", tap("Graphics")); print("STEP displays", seek("Displ
 print("STEP second", seek("Second Android Auto screen"), tap("Second Android Auto screen")); say("picker")
 print("STEP network", tap("Network stream"), tap("OK")); time.sleep(2); say("afterpick"); print("STEP saved", pref("aux-"))
 adb("shell","input","keyevent","BACK"); time.sleep(3)
-print("STEP advanced", tap("Advanced")); print("STEP audio rail", tap("Audio")); print("STEP song", seek("AA now playing on media session"), tap("AA now playing on media session")); say("song")
+print("STEP advanced", tap("Advanced")); print("STEP audio rail", tap("Audio")); print("STEP song", seek("AA now playing on media session"))
+adb("shell","input","swipe","700","450","700","300","600"); time.sleep(2); shot("songoff")
+print("STEP song tap", tap("AA now playing on media session")); say("song")
 print("STEP save", tap("Save")); time.sleep(4); print("STEP saved", pref("sync-media"), pref("aux-")); say("end")
