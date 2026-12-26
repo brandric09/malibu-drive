@@ -60,6 +60,11 @@ for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"],
             if path[0] in ("Day", "Night"): break
             fails.append(f"{path}: no control '{label}'"); break
     print("TAP", " > ".join(path), "| focus:", focus(), "| screen:", texts()[:14])
+# Restart it over and over: timing faults only show up this way.
+for i in range(25):
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity")
+    adb("shell", "input", "keyevent", "HOME" if i % 2 else "BACK")
 # A real song, a real alert and real controls, using a stand-in app.
 def want(label, why):
     if label not in texts(): fails.append(f"{why}: '{label}' not on screen: {texts()[:16]}")

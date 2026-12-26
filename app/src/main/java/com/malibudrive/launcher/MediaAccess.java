@@ -22,7 +22,8 @@ public final class MediaAccess extends NotificationListenerService {
 
     /** Closing the card also clears the car app's own notification, so it does not come back. */
     static void closeAlert() {
-        if (connected != null && alertKey != null) connected.cancelNotification(alertKey);
+        try { if (connected != null && alertKey != null) connected.cancelNotification(alertKey); }
+        catch (RuntimeException e) { /* access was just withdrawn */ }
         alertTitle = alertText = alertDetails = alertKey = null;
     }
 
@@ -54,7 +55,9 @@ public final class MediaAccess extends NotificationListenerService {
 
     @Override public void onListenerConnected() {
         connected = this;
-        StatusBarNotification[] active = getActiveNotifications();
+        StatusBarNotification[] active;
+        // Android can withdraw access in the same moment it connects.
+        try { active = getActiveNotifications(); } catch (RuntimeException e) { return; }
         if (active != null) for (StatusBarNotification posted : active)
             onNotificationPosted(posted);
     }
