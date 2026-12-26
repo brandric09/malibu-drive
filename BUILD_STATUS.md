@@ -227,3 +227,13 @@ SENT OUT: song and artist name (Apple), map squares on screen (OpenStreetMap), p
 EVIDENCE: 31 screen tests; emulator: real streets drawn and moving, real cover for "Thug / Slim Thug" found, swipe opens notifications and the bar leaves again.
 NOT VERIFIED ON THE RADIO: 1.1 itself; whether the maker's own top bar obeys full screen; map while driving needs internet for new streets.
 OPEN: the phone's own live Google map. PENDING OWNER APPROVAL: permanent signing key.
+
+## Checkpoint 2026-12-26 15:22 CST: 1.2
+OWNER PHOTOS (1.1): full screen, clock, weather, street map, GPS direction, song, artist and moving time work on the radio. Cover card was black, song came late, directions never arrived, map had no streets with the hotspot off, music card opened a list of apps.
+FOUND: Open Headunit shares directions with a chosen package name, and every build here has a new name, so the choice is lost on each install. The second screen stream (port 5000) does not depend on the package name and needs no radio internet.
+BASELINE: 7a61ec9, run 52008106214 = success; release "latest" updated from it (1.2-test, package com.malibudrive.home4, sha256 a9a1a04a...).
+CHANGES: map turns with the car; turn, arrival and road line on the map (line from Nominatim + OSRM, only when its length agrees with the phone's within 8%); blank covers replaced; last song shown until a new one; full-screen player; brighter colours; one-time help for the phone's own map and directions.
+SENT OUT, NEW: destination address (Nominatim) and start/end position (OSRM), only when directions are shared and the radio is online.
+EVIDENCE: 35 screen tests; emulator pass including a real road line and the real cover for the owner's song in place of a black one.
+NOT VERIFIED ON THE RADIO: 1.2 itself, whether the phone opens the second screen, whether it shares the address.
+KNOWN: street names turn with the map and can be upside down. A GitHub secret cannot be written from this workspace, so the permanent signing key needs another home.
