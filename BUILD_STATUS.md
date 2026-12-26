@@ -209,3 +209,11 @@ CHANGES: temperature and nearest town in the header; tap for details. Town looku
 EVIDENCE: 27 screen tests; emulator with a set position showed the right town and a real weather answer.
 NOT VERIFIED ON THE RADIO: whether it has a working GPS antenna; weather while driving needs the radio online.
 OPEN: live map (waiting for the Displays page photo). PENDING OWNER APPROVAL: permanent signing key.
+
+## Checkpoint 2026-12-26 11:50 CST: 1.0
+OWNER ASKED: music shown like his phone's big-picture player, in the same spot.
+BASELINE: 62932c8, run 51982569899 = success; release "latest" updated from it (1.0-test, package com.malibudrive.one). Includes 0.8 song fix and 0.9 weather.
+CHANGES: cover fills the music card with song, artist, moving progress and round buttons on top; purple card with a note when no cover comes.
+EVIDENCE: 28 screen tests; emulator pass with a made-up cover.
+NOT VERIFIED ON THE RADIO: whether his phone sends the cover (the 10:11 photo showed a song name without one). Android Auto has no like or shuffle for other apps, so those buttons are left out.
+OPEN: live map (waiting for the Displays page photo). PENDING OWNER APPROVAL: permanent signing key.
