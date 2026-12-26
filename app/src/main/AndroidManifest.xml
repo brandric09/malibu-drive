@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.malibudrive.launcher"
-    android:versionCode="8"
-    android:versionName="0.8-test">
+    android:versionCode="9"
+    android:versionName="0.9-test">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Only opens Android's own "uninstall?" question for the old version. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
-    <!-- Android requires this even to receive the live map from Open Headunit on this same radio. -->
+    <!-- Town name and local weather, only while the home screen is in front. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- The live map from Open Headunit on this same radio, and the weather. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <queries>
         <intent>

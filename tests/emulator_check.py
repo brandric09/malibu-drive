@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.auto"
+PKG = "com.malibudrive.main"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -87,6 +87,21 @@ want("Arrive 6:45PM · 12 min · 4.0 mi · 725 Example Dr", "trip"); shot("route
 adb("shell", "input", "keyevent", "BACK"); tap("Settings"); tap("‹  Home"); want("0.3 mi", "route after Settings")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected"); time.sleep(2)
 want("Navigate  ›", "normal screen after disconnect")
+# Town from a made-up position; weather from the real service when it answers.
+adb("shell", "settings", "put", "secure", "location_mode", "3")
+start(); want("Turn on weather", "weather before permission"); tap("Turn on weather"); print("ASK", texts()[:8])
+adb("shell", "input", "keyevent", "BACK")
+for p in ("FINE", "COARSE"): adb("shell", "pm", "grant", PKG, f"android.permission.ACCESS_{p}_LOCATION")
+start()
+for _ in range(12):
+    print("GEO", adb("emu", "geo", "fix", "-89.99", "38.21").strip()); time.sleep(5)
+    line = [t for t in texts() if "Red Bud, IL" in t]
+    if line and "°" in line[0]: break
+print("OUTSIDE", line)
+if not line: fails.append(f"town not shown: {texts()[:8]}")
+elif "°" not in line[0]: fails.append("weather not shown (service or emulator internet)")
+else: tap(line[0]); print("WEATHER", texts()); want("Red Bud, IL", "weather pop-up"); shot("weatherinfo"); tap("OK")
+shot("weather")
 # Android Auto connected but nothing shared: the cards must say so.
 adb("shell", "am", "force-stop", "test.nonda.fakecar"); print(adb("install", "-r", "build/fakecar/hu.apk").strip())
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main"); time.sleep(3)

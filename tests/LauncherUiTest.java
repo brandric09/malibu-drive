@@ -277,6 +277,18 @@ public class LauncherUiTest {
         assertEquals("", HeadunitRoute.ended("projecting", ""));
     }
 
+    @Test public void townAndWeather() throws Exception {
+        java.nio.file.Path towns = java.nio.file.Paths.get("app/src/main/assets/towns.txt");
+        assertEquals("Red Bud, IL", Outside.nearest(java.nio.file.Files.newBufferedReader(towns), 38.21, -89.99));
+        assertEquals("", Outside.nearest(java.nio.file.Files.newBufferedReader(towns), 0, 0));
+        Outside.Weather w = Outside.Weather.parse("{\"current\":{\"temperature_2m\":-3.6,\"apparent_temperature\":-9.2,"
+                + "\"weather_code\":66,\"wind_speed_10m\":12.4,\"is_day\":0},\"daily\":{\"temperature_2m_max\":[31.5],"
+                + "\"temperature_2m_min\":[-5.1],\"precipitation_probability_max\":[null]}}");
+        assertEquals(-4, w.temp); assertEquals(32, w.high); assertEquals(0, w.rain);
+        assertEquals("Freezing rain, roads may be icy", w.words());
+        assertNotNull(find("Turn on weather"));
+    }
+
     @Test public void openHeadunitDirections() {
         HeadunitRoute r = HeadunitRoute.of(4, 2, "Turn", 480, "Main St", "5:30 PM", 720, 6500, "725 Circle Dr");
         assertEquals("→", r.arrow);

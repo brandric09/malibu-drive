@@ -119,6 +119,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         lightSensor = sensorManager == null ? null : sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT);
+        outside = new Outside(this, prefs, this::showOutside);
         // Kept while the launcher is behind Android Auto, so the route is ready on return.
         android.content.IntentFilter shared = new android.content.IntentFilter(HeadunitRoute.NAVIGATION);
         shared.addAction(HeadunitRoute.SESSION);
@@ -154,6 +155,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         applyWindowBrightness();
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
+        outside.start();
+        showOutside();
         handler.removeCallbacks(askHeadunit);
         handler.postDelayed(askHeadunit, 300);
         autoCheckCar();
@@ -176,6 +179,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         MediaAccess.onSong = null;
         handler.removeCallbacks(clockTick);
         handler.removeCallbacks(askHeadunit);
+        outside.stop();
         if (sensorManager != null) sensorManager.unregisterListener(this);
         if (obdReader != null) { obdReader.cancel(); obdReader = null; }
         if (obdDialog != null) { obdDialog.dismiss(); obdDialog = null; }
@@ -212,6 +216,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override protected void onDestroy() {
         unregisterReceiver(headunit);
+        outside.close();
         if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
         super.onDestroy();
     }
@@ -345,6 +350,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = label("Malibu Drive", 30, text, true);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(46), 1.0f));
+        outsidePill = pill("", "sun");
+        outsidePill.setCompoundDrawables(null, null, null, null);
+        outsidePill.setOnClickListener(v -> openOutside());
+        LinearLayout.LayoutParams outsideLp = new LinearLayout.LayoutParams(-2, dp(44));
+        outsideLp.rightMargin = dp(10);
+        header.addView(outsidePill, outsideLp);
+        showOutside();
         TextView theme = pill(day ? "Day" : "Night", day ? "sun" : "moon");
         theme.setContentDescription(day ? "Switch to night mode" : "Switch to day mode");
         theme.setOnClickListener(v -> flipDayNight());
@@ -548,6 +560,42 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navText.setText(routing ? MediaAccess.navText : why.isEmpty() ? "Open your maps app" : why);
     }
 
+    private static final int REQ_LOCATION = 73;
+    private TextView outsidePill;
+    private Outside outside;
+
+    /** Weather and town, or what is needed to show them. */
+    private void showOutside() {
+        if (outsidePill == null || outside == null) return;
+        Outside.Weather w = outside.weather();
+        String town = outside.town();
+        String line;
+        if (!outside.allowed()) line = "Turn on weather";
+        else if (!outside.switchedOn() && town.isEmpty()) line = "Location is off";
+        else if (town.isEmpty() && w == null) line = "Finding location...";
+        else line = (w == null ? "📍 " : w.icon() + " " + w.temp + "°  ") + town;
+        outsidePill.setText(line);
+        outsidePill.setContentDescription("Weather and location. " + line);
+    }
+
+    private void openOutside() {
+        if (!outside.allowed()) {
+            requestPermissions(new String[]{"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"}, REQ_LOCATION);
+            return;
+        }
+        if (!outside.switchedOn()) {
+            try { startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); return; }
+            catch (ActivityNotFoundException | SecurityException e) { /* explained below instead */ }
+        }
+        Outside.Weather w = outside.weather();
+        String town = outside.town().isEmpty() ? "Location not found yet" : outside.town();
+        String body = w == null ? "Weather shows up when this radio is on the internet.\n\nYour town works without it."
+                : w.words() + ", " + w.temp + "°, feels like " + w.feels + "°\nHigh " + w.high + "°, low " + w.low
+                + "°\nChance of rain or snow " + w.rain + "%\nWind " + w.wind + " mph\n\nUpdated "
+                + android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(w.at));
+        message(town, body + "\n\nWeather: Open-Meteo. Towns: GeoNames.");
+    }
+
     private void openCarHealth() {
         ComponentName zus = findPackage("nonda");
         if (zus == null || !launch(zus)) showVehicle();
@@ -615,7 +663,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -879,7 +927,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 0.8",
+            setting(page, "Uninstall Malibu Drive", "This is version 0.9",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
@@ -1219,6 +1267,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
+        if (requestCode == REQ_LOCATION) {
+            if (outside.allowed()) { if (resumed) { outside.stop(); outside.start(); } }
+            else toast("Allow location to see your town and weather.");
+            showOutside();
+        }
         if (requestCode == REQ_BLUETOOTH) {
             if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) readCodes();
             else toast("Bluetooth permission is needed to connect to an OBD adapter.");

@@ -14,8 +14,8 @@ rm -rf "$OUT/classes" "$OUT/dex"
 mkdir -p "$OUT/classes" "$OUT/dex"
 
 "$ANDROID_BUILD_TOOLS/aapt2" compile --dir "$SRC/res" -o "$OUT/resources.zip"
-"$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest "$SRC/AndroidManifest.xml" \
-    --rename-manifest-package com.malibudrive.auto \
+"$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" -A "$SRC/assets" --manifest "$SRC/AndroidManifest.xml" \
+    --rename-manifest-package com.malibudrive.main \
     --min-sdk-version 26 --target-sdk-version 30 --java "$OUT/generated" \
     -o "$OUT/base.apk" "$OUT/resources.zip"
 
