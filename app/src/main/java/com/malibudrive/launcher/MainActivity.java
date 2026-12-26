@@ -1498,8 +1498,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 cell.setTextSize(16);
                 cell.setClickable(false);
                 cell.setBackgroundColor(Color.TRANSPARENT);
-                cell.setSingleLine(true);
-                cell.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                cell.setMaxLines(1);
                 cell.setCompoundDrawables(null, app.icon, null, null);
                 cell.setCompoundDrawablePadding(dp(8));
                 cell.setPadding(dp(4), dp(8), dp(4), dp(4));
@@ -1508,7 +1507,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
             }
         });
         grid.setOnItemClickListener((parent, view, which, id) -> chooseApp(entries.get(which)));
-        root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(-1, 0, 1);
+        gridLp.topMargin = dp(10);
+        root.addView(grid, gridLp);
         setContentView(root);
     }
 

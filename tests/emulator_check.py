@@ -34,6 +34,8 @@ adb("shell", "wm", "size", "1024x600"); adb("shell", "wm", "density", "160")
 adb("shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
 print(adb("install", "-r", sys.argv[1]).strip())
 adb("logcat", "-c")
+def want(label, why):
+    if label not in texts(): fails.append(f"{why}: '{label}' not on screen: {texts()[:16]}")
 def shot(name):
     import base64, io
     from PIL import Image
@@ -47,7 +49,7 @@ def shot(name):
 adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
 adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(1.2); shot("intro1"); time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
 start(); print("HOME", focus(), texts()); shot("home")
-start(); tap("All apps"); shot("apps")
+start(); tap("All apps"); shot("apps"); want("Calendar", "first app has its name")
 # Force day for one picture, then put automatic-by-clock behaviour back by reinstalling data.
 start(); tap("Night"); shot("day"); adb("shell", "pm", "clear", PKG)
 adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(6)
@@ -69,8 +71,6 @@ for i in range(25):
     adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity")
     adb("shell", "input", "keyevent", "HOME" if i % 2 else "BACK")
 # A real song, a real alert and real controls, using a stand-in app.
-def want(label, why):
-    if label not in texts(): fails.append(f"{why}: '{label}' not on screen: {texts()[:16]}")
 print(adb("install", "-r", "build/fakecar/fakecar.apk").strip())
 adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 start(); shot("alert")
