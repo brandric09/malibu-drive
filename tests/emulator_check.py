@@ -99,7 +99,7 @@ def serve(sock):
             units = open("tests/live_map.h264", "rb").read()
             try:
                 while not stop.is_set():
-                    for i in range(0, len(units), 4000): c.sendall(units[i:i + 4000]); time.sleep(0.02)
+                    for i in range(0, len(units), len(units) // 60 + 1): c.sendall(units[i:i + len(units) // 60 + 1]); time.sleep(1 / 30)  # a real 30 pictures a second
             except OSError: pass
         threading.Thread(target=run, daemon=True).start()
 listener = socket.socket(); listener.bind(("127.0.0.1", 0)); listener.listen(5)
@@ -114,7 +114,7 @@ start(); time.sleep(8); p = card_pixel(); print("LIVE", p, texts()); shot("live"
 if not (p[0] > 180 and p[1] < 110 and p[2] > 120): fails.append(f"live map not drawn: {p}")
 if "Navigate  ›" in texts(): fails.append("live map should hide the placeholder button")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr'"); time.sleep(2)
-want("←  0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road on live map"); shot("liveroute")
+want("←  0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road on live map"); shot("turnmap")
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")
