@@ -15,9 +15,12 @@ forbidden = {
     "android.permission.WRITE_SETTINGS",
     "android.permission.CAMERA",
     "android.permission.RECEIVE_BOOT_COMPLETED",
-    "android.permission.INTERNET",
 }
 assert not permissions.intersection(forbidden), permissions.intersection(forbidden)
+# The internet permission is only for the map stream inside the radio: no other address may appear.
+code = "".join(p.read_text() for p in (ROOT / "app/src/main/java").rglob("*.java"))
+assert code.count("InetSocketAddress(") == 1 and 'InetSocketAddress("127.0.0.1", PORT)' in code
+assert "URLConnection" not in code and "WebView" not in code
 application = manifest.find("application")
 assert application is not None
 # The one service only unlocks song titles, and only Android itself may bind it.
@@ -35,4 +38,4 @@ categories = {
 }
 assert "android.intent.category.HOME" in categories
 assert "android.intent.category.LAUNCHER" in categories
-print("PASS: ordinary home app; no overlay, camera, boot, internet, or system-settings permissions")
+print("PASS: ordinary home app; no overlay, camera, boot, or system-settings permissions; network limited to the radio itself")

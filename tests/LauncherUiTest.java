@@ -234,6 +234,25 @@ public class LauncherUiTest {
         assertNull(find("Check your car"));
     }
 
+    @Test public void mapStreamIsCutIntoWholePictures() throws Exception {
+        byte[] all = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("tests/live_map.h264"));
+        for (int step : new int[] {1, 7, 1460, all.length}) {
+            int[] seen = new int[3];
+            H264Splitter s = new H264Splitter((data, length, key) -> {
+                seen[0]++; if (key) seen[1]++; seen[2] += length;
+                assertEquals(0, data[0]); assertEquals(0, data[1]);
+            });
+            for (int at = 0; at < all.length; at += step) {
+                int n = Math.min(step, all.length - at);
+                s.feed(java.util.Arrays.copyOfRange(all, at, at + n), n);
+            }
+            s.flush();
+            assertEquals("pictures at step " + step, 60, seen[0]);
+            assertEquals("key pictures", 2, seen[1]);
+            assertEquals("no bytes lost", all.length, seen[2]);
+        }
+    }
+
     @Test public void openHeadunitDirections() {
         HeadunitRoute r = HeadunitRoute.of(4, 2, "Turn", 480, "Main St", "5:30 PM", 720, 6500, "725 Circle Dr");
         assertEquals("→", r.arrow);

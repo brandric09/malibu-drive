@@ -82,6 +82,39 @@ want("Arrive 6:45PM · 12 min · 4.0 mi · 725 Example Dr", "trip"); shot("route
 adb("shell", "input", "keyevent", "BACK"); tap("Settings"); tap("‹  Home"); want("0.3 mi", "route after Settings")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected"); time.sleep(2)
 want("Navigate  ›", "normal screen after disconnect")
+# The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
+import socket, threading
+stop = threading.Event(); clients = []
+def serve(sock):
+    while not stop.is_set():
+        try: c, _ = sock.accept()
+        except OSError: return
+        clients.append(c)
+        def run(c=c):
+            units = open("tests/live_map.h264", "rb").read()
+            try:
+                while not stop.is_set():
+                    for i in range(0, len(units), 4000): c.sendall(units[i:i + 4000]); time.sleep(0.02)
+            except OSError: pass
+        threading.Thread(target=run, daemon=True).start()
+listener = socket.socket(); listener.bind(("127.0.0.1", 0)); listener.listen(5)
+threading.Thread(target=serve, args=(listener,), daemon=True).start()
+print("REVERSE", adb("reverse", "tcp:5000", f"tcp:{listener.getsockname()[1]}").strip())
+def card_pixel():
+    import io
+    from PIL import Image
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
+    return Image.open(io.BytesIO(raw)).convert("RGB").getpixel((90, 130))
+start(); time.sleep(8); p = card_pixel(); print("LIVE", p, texts()); shot("live")
+if not (p[0] > 180 and p[1] < 110 and p[2] > 120): fails.append(f"live map not drawn: {p}")
+if "Navigate  ›" in texts(): fails.append("live map should hide the placeholder button")
+adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr'"); time.sleep(2)
+want("←  0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road on live map"); shot("liveroute")
+tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
+if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
+adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")
+stop.set(); listener.close(); [c.close() for c in clients]; adb("reverse", "--remove-all"); time.sleep(6)
+want("Navigate  ›", "normal screen after the map stops"); shot("liveoff")
 # Back and Home as the default home screen; pop-ups in night colours.
 adb("shell", "cmd", "package", "set-home-activity", PKG + "/" + CLS + ".MainActivity")
 start(); adb("shell", "input", "keyevent", "BACK"); time.sleep(2); want("Malibu Drive", "Back at home")

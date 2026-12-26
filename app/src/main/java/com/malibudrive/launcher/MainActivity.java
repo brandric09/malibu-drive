@@ -152,6 +152,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         handler.removeCallbacks(clockTick);
         handler.post(clockTick);
         autoCheckCar();
+        if (liveMap != null) liveMap.setAllowed(true);
         watchMusic();
         MediaAccess.onAlert = this::showAlert;
         MediaAccess.onNav = this::showRoute;
@@ -162,6 +163,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override protected void onPause() {
         resumed = false;
+        if (liveMap != null) liveMap.setAllowed(false);
         stopWatchingMusic();
         MediaAccess.onAlert = null;
         MediaAccess.onNav = null;
@@ -356,6 +358,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigation.setBackground(surface(32));
         navigation.setClipToOutline(true);
         navigation.addView(new MapArt(this, day), new FrameLayout.LayoutParams(-1, -1));
+        liveMap = new LiveMap(this, this::showRoute);
+        navigation.addView(liveMap, new FrameLayout.LayoutParams(-1, -1));
+        liveMap.setAllowed(resumed);
         LinearLayout navLabel = new LinearLayout(this);
         navLabel.setOrientation(LinearLayout.VERTICAL);
         navLabel.setPadding(dp(20), dp(10), dp(20), dp(10));
@@ -398,7 +403,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
         navigation.setOnClickListener(v -> {
             // While a route is showing, go back to that route.
-            if (MediaAccess.route != null && launchPackage(HeadunitRoute.PACKAGE)) return;
+            if ((MediaAccess.route != null || liveMap.isLive()) && launchPackage(HeadunitRoute.PACKAGE)) return;
             if (MediaAccess.navTitle == null || !launchPackage(MediaAccess.MAPS))
                 openShortcut("navigation", "Choose your navigation app");
         });
@@ -474,12 +479,22 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private TextView navTitle, navText, routeArrow, routeDistance, routeRoad, routeTrip;
     private View navShortcut;
     private LinearLayout routeCard;
+    private LiveMap liveMap;
 
     private void showRoute() {
         if (navTitle == null || routeCard == null) return;
         HeadunitRoute route = MediaAccess.route;
-        routeCard.setVisibility(route == null ? View.GONE : View.VISIBLE);
-        navShortcut.setVisibility(route == null ? View.VISIBLE : View.GONE);
+        boolean live = liveMap != null && liveMap.isLive();
+        routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
+        navShortcut.setVisibility(live ? (route == null ? View.GONE : View.VISIBLE) : route == null ? View.VISIBLE : View.GONE);
+        if (live) {
+            // The moving map fills the card; the next turn sits on top of it.
+            if (route != null) {
+                navTitle.setText((route.arrow + "  " + route.distance).trim());
+                navText.setText(route.road);
+            }
+            return;
+        }
         if (route != null) {
             routeArrow.setText(route.arrow);
             routeDistance.setText(route.distance);
