@@ -29,13 +29,24 @@ def say(k): print("SCREEN",k,texts(),flush=True); shot(k)
 adb("shell","wm","size","1024x600"); adb("shell","wm","density","160")
 print(adb("install","-g","headunit.apk"),adb("install","malibu.apk"))
 adb("shell","cmd","notification","allow_listener",MD+"/com.malibudrive.launcher.MediaAccess")
+# Skip its first-run setup; the owner's copy is already past that.
+print("STEP root", adb("root").strip()); time.sleep(4); adb("wait-for-device")
+open("s.xml","w").write("""<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><boolean name="has-accepted-disclaimer" value="true" /><boolean name="has-completed-setup-wizard" value="true" /><int name="onboarding-version" value="999" /></map>""")
+d=f"/data/data/{HU}/shared_prefs"
+own=adb("shell","stat","-c","%u:%g",f"/data/data/{HU}").strip()
+adb("shell","mkdir","-p",d); adb("push","s.xml",d+"/settings.xml"); adb("shell","chown","-R",own,d); adb("shell","chmod","771",d); adb("shell","chmod","660",d+"/settings.xml"); adb("shell","restorecon","-R",d)
+def pref(k):
+    m=[l.strip() for l in adb("shell","cat",d+"/settings.xml").splitlines() if k in l]; return m
 adb("shell","am","start","-W","-n",MD+"/com.malibudrive.launcher.MainActivity"); time.sleep(3)
-print("BUTTON", tap("Android Auto")); time.sleep(8); say("first")
-for i in range(14):
-    t=[x.lower() for x in texts()]
-    if "settings" in t or "[settings]" in t: break
-    for l in ("Accept","I understand","Agree","Allow","While using the app","Skip","Skip setup","Next","Continue","Finish","Done","Close","OK","Got it"):
-        if l.lower() in t: print("tap",l); tap(l); break
-    else: adb("shell","input","keyevent","BACK"); time.sleep(2)
-    say(f"w{i}")
-say("home2"); print("SETTINGS",tap("Settings") or tap("[Settings]")); say("settings")
+print("BUTTON", tap("Android Auto")); time.sleep(8)
+for l in ("Got it","OK","Close","Allow","Not now","Later","Skip"):
+    if find(l) is not None: print("STEP dismiss",l,tap(l))
+say("main")
+print("STEP settings", tap("Settings")); say("settings")
+print("STEP graphics rail", tap("Graphics")); print("STEP displays", seek("Displays"), tap("Displays")); say("displays")
+print("STEP second", seek("Second Android Auto screen"), tap("Second Android Auto screen")); say("picker")
+print("STEP network", tap("Network stream"), tap("OK")); time.sleep(2); say("afterpick"); print("STEP saved", pref("aux-"))
+adb("shell","input","keyevent","BACK"); time.sleep(3)
+print("STEP advanced", tap("Advanced")); print("STEP audio rail", tap("Audio")); print("STEP song", seek("AA now playing on media session"), tap("AA now playing on media session")); say("song")
+print("STEP save", tap("Save")); time.sleep(4); print("STEP saved", pref("sync-media"), pref("aux-")); say("end")

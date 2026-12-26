@@ -1,0 +1,37 @@
+name: Check with the real Open Headunit
+on:
+  push:
+    branches: [check-headunit]
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Get both apps
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh api repos/andreknieriem/open-headunit/releases/latest > rel.json
+          python3 -c "
+          import json
+          r=json.load(open('rel.json')); print('REL',r['tag_name'])
+          for a in r['assets']: print('ASSET',a['name'],a['size'])
+          u=[a['browser_download_url'] for a in r['assets'] if a['name'].endswith('.apk') and 'debug' not in a['name'].lower() and 'play' not in a['name'].lower()]
+          open('url','w').write(u[0]); print('USING',u[0])"
+          curl -sL -o headunit.apk "$(cat url)"
+          curl -sL -o malibu.apk https://github.com/brandric09/malibu-drive/releases/latest/download/Malibu_Drive.apk
+          ls -l *.apk; sha256sum *.apk
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          ram-size: 2048M
+          profile: Nexus 7
+          script: python3 -m pip install -q pillow && python3 tests/real_headunit.py
