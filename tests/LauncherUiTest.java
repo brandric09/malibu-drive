@@ -289,6 +289,15 @@ public class LauncherUiTest {
         assertNotNull(find("Turn on weather"));
     }
 
+    @Test public void songTimes() {
+        assertEquals("2:05", SongBar.clock(125_900));
+        assertEquals("1:01:01", SongBar.clock(3_661_000));
+        assertEquals(243_000, SongBar.times("02:05 / 04:03")[1]);
+        assertEquals(125_000, SongBar.times("02:05 / 04:03")[0]);
+        assertNull(SongBar.times("02:05"));
+        assertNull(SongBar.times(null));
+    }
+
     @Test public void openHeadunitDirections() {
         HeadunitRoute r = HeadunitRoute.of(4, 2, "Turn", 480, "Main St", "5:30 PM", 720, 6500, "725 Circle Dr");
         assertEquals("→", r.arrow);

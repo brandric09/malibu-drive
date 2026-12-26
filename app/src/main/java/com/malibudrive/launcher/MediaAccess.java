@@ -33,9 +33,9 @@ public final class MediaAccess extends NotificationListenerService {
     static HeadunitRoute route;
     static Runnable onNav;
     /** The phone's song from Open Headunit's notification; songName is null when there is none. */
-    static String songName, songBy;
+    static String songName, songBy, songTimes;
     static boolean songPlaying;
-    static android.graphics.drawable.Icon songCover;
+    static android.graphics.Bitmap songCover;
     static Runnable onSong;
     private static String songKey;
 
@@ -54,16 +54,20 @@ public final class MediaAccess extends NotificationListenerService {
         // Previous, play or pause, next: the middle one is named after what it would do.
         boolean playing = n.actions != null && n.actions.length == 3
                 && String.valueOf(n.actions[1].title).toLowerCase(java.util.Locale.US).startsWith("pause");
-        android.graphics.drawable.Icon cover = n.getLargeIcon();
+        CharSequence times = n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+        songTimes = times == null ? null : times.toString();
+        android.os.Parcelable full = n.extras.getParcelable(Notification.EXTRA_PICTURE);
+        android.graphics.Bitmap cover = full instanceof android.graphics.Bitmap ? (android.graphics.Bitmap) full : null;
         boolean same = name.equals(songName) && artist.equals(songBy) && playing == songPlaying
                 && (cover == null) == (songCover == null);
+        if (same) cover = songCover;   // keep the picture already on screen, not a new copy each second
         songKey = posted.getKey();
         songName = name; songBy = artist; songPlaying = playing; songCover = cover;
         if (!same && onSong != null) onSong.run();
     }
 
     static void clearSong() {
-        songName = songBy = songKey = null;
+        songName = songBy = songTimes = songKey = null;
         songPlaying = false;
         songCover = null;
         if (onSong != null) onSong.run();

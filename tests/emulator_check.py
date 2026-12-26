@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.main"
+PKG = "com.malibudrive.one"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -71,7 +71,10 @@ def want(label, why):
 print(adb("install", "-r", "build/fakecar/fakecar.apk").strip())
 adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 start(); shot("alert")
-want("Test Song With A Long Name", "song"); want("Test Artist", "artist"); want("Ⅱ", "playing symbol")
+want("Test Song With A Long Name", "song"); want("Test Artist", "artist"); want("Ⅱ", "playing symbol"); want("4:03", "song length")
+a1 = [x for x in texts() if re.fullmatch(r"\d:\d\d", x)]; time.sleep(3); a2 = [x for x in texts() if re.fullmatch(r"\d:\d\d", x)]
+print("TIMES", a1, a2)
+if a1 == a2: fails.append("song time does not move")
 want("Check engine light", "alert"); want("P0420 found", "alert text")
 tap("Close"); start()
 if "Check engine light" in texts(): fails.append("closed alert came back")
@@ -114,7 +117,7 @@ start(); time.sleep(5); want("No live map from the phone yet", "map reason")
 want("Connected. No song sent yet", "song reason"); shot("why")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true"); time.sleep(3)
-start(); time.sleep(5); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
+start(); time.sleep(5); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); want("0:10", "time from the notification"); want("3:00", "length from the notification"); shot("notice")
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
 import socket, threading

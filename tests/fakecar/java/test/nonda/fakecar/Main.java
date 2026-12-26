@@ -19,10 +19,10 @@ public final class Main extends Activity {
             m.createNotificationChannel(new NotificationChannel("media_v2", "m", NotificationManager.IMPORTANCE_LOW));
             PendingIntent none = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
-            pic.eraseColor(0xFF2AA876);
+            paintCover(pic, 0xFF0B4F6C, 0xFF2AA876);
             m.notify(2, new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
                     .setContentTitle("Song From Notice").setContentText("Notice Artist").setSubText("00:10 / 03:00").setOngoing(true)
-                    .setLargeIcon(pic).addAction(0, "Previous", none).addAction(0, "Pause", none).addAction(0, "Next", none).build());
+                    .setLargeIcon(pic).setStyle(new Notification.BigPictureStyle().bigPicture(pic)).addAction(0, "Previous", none).addAction(0, "Pause", none).addAction(0, "Next", none).build());
         }
         connected = getIntent().getBooleanExtra("connected", false);
         if (session != null) return;
@@ -33,11 +33,12 @@ public final class Main extends Activity {
             @Override public void onPause() { state(PlaybackState.STATE_PAUSED); }
         });
         android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
-        art.eraseColor(0xFFE0703A);
+        paintCover(art, 0xFF8E1020, 0xFFE0703A);
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, hu ? "Android Auto" : "Test Song With A Long Name")
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, hu ? "Connected" : "Test Artist")
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).build());
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, hu ? 0 : 243000).build());
         state(PlaybackState.STATE_PLAYING);
         session.setActive(true);
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -46,7 +47,19 @@ public final class Main extends Activity {
                 .setContentTitle("Check engine light").setContentText("P0420 found").build());
     }
     static void state(int s) {
-        session.setPlaybackState(new PlaybackState.Builder().setState(s, 0, 1)
+        session.setPlaybackState(new PlaybackState.Builder().setState(s, 125000, 1)
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE).build());
+    }
+    /** A made-up cover: two colours and some shapes. */
+    static void paintCover(android.graphics.Bitmap b, int from, int to) {
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint(1);
+        float w = b.getWidth();
+        p.setShader(new android.graphics.LinearGradient(0, 0, w, w, from, to, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, w, p);
+        p.setShader(null); p.setColor(0x66FFFFFF);
+        c.drawCircle(w * .5f, w * .38f, w * .22f, p);
+        p.setColor(0x44000000);
+        c.drawCircle(w * .62f, w * .3f, w * .14f, p);
     }
 }

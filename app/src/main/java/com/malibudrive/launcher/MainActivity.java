@@ -179,6 +179,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         MediaAccess.onSong = null;
         handler.removeCallbacks(clockTick);
         handler.removeCallbacks(askHeadunit);
+        handler.removeCallbacks(songTick);
         outside.stop();
         if (sensorManager != null) sensorManager.unregisterListener(this);
         if (obdReader != null) { obdReader.cancel(); obdReader = null; }
@@ -430,10 +431,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         });
         cards.addView(navigation, new LinearLayout.LayoutParams(0, -1, 1.35f));
 
-        LinearLayout music = new LinearLayout(this);
-        music.setOrientation(LinearLayout.VERTICAL);
-        music.setPadding(dp(20), dp(18), dp(20), dp(18));
-        music.setBackground(surface(32));
+        // The cover fills the card; song, progress and buttons sit on its darkened lower half.
+        FrameLayout music = new FrameLayout(this);
+        GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[] {Color.parseColor("#3E5FD8"), Color.parseColor("#8A4FD0")});
+        back.setCornerRadius(dp(32));
+        music.setBackground(back);
+        music.setClipToOutline(true);
         music.setOnClickListener(v -> {
             if (!songAccess() && openSongAccess()) return;
             // Open the app whose song is on the card.
@@ -442,45 +446,48 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
         musicLp.leftMargin = dp(12);
         cards.addView(music, musicLp);
+        songArt = new ImageView(this);
+        songArt.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        music.addView(songArt, new FrameLayout.LayoutParams(-1, -1));
+        View shade = new View(this);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[] {0x00000000, 0x33000000, 0xB3000000, 0xE6000000}));
+        music.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout details = row();
-        details.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView art = new ImageView(this);
-        songArt = art;
-        art.setClipToOutline(true);
-        art.setImageDrawable(new LineIcon("music", Color.WHITE, dp(44)));
-        art.setScaleType(ImageView.ScaleType.CENTER);
-        GradientDrawable cover = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {Color.parseColor("#4F74F0"), Color.parseColor("#9A62DE")});
-        cover.setCornerRadius(dp(26));
-        art.setBackground(cover);
-        details.addView(art, new LinearLayout.LayoutParams(dp(76), dp(76)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        TextView kicker = label("MUSIC", 13, accent, true);
-        kicker.setLetterSpacing(0.12f);
-        words.addView(kicker);
-        songTitle = label("Your music", 22, text, true);
-        songArtist = label("Tap to open", 14, muted, false);
-        for (TextView line : new TextView[] {songTitle, songArtist}) {
-            line.setSingleLine(true);
-            line.setEllipsize(TextUtils.TruncateAt.END);
-            words.addView(line);
-        }
-        // Room for a long song name.
+        words.setPadding(dp(18), 0, dp(18), dp(12));
+        music.addView(words, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        songTitle = label("Your music", 22, Color.WHITE, true);
         songTitle.setSingleLine(false);
-        songTitle.setMaxLines(3);
-        LinearLayout.LayoutParams wordsLp = new LinearLayout.LayoutParams(0, -2, 1);
-        wordsLp.leftMargin = dp(12);
-        details.addView(words, wordsLp);
-        music.addView(details);
-        music.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        songTitle.setMaxLines(2);
+        songArtist = label("Tap to open", 15, 0xE6FFFFFF, false);
+        for (TextView line : new TextView[] {songTitle, songArtist}) {
+            line.setGravity(Gravity.CENTER);
+            line.setShadowLayer(dp(4), 0, dp(1), 0xB3000000);
+            words.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        }
+        songProgress = new LinearLayout(this);
+        songProgress.setOrientation(LinearLayout.VERTICAL);
+        songProgress.setPadding(0, dp(6), 0, 0);
+        songBar = new SongBar(this);
+        songProgress.addView(songBar, new LinearLayout.LayoutParams(-1, dp(14)));
+        LinearLayout times = row();
+        songNow = label("", 13, Color.WHITE, false);
+        songEnd = label("", 13, Color.WHITE, false);
+        times.addView(songNow, new LinearLayout.LayoutParams(0, -2, 1));
+        times.addView(songEnd);
+        songProgress.addView(times, new LinearLayout.LayoutParams(-1, -2));
+        words.addView(songProgress, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout controls = row();
+        controls.setGravity(Gravity.CENTER);
         addControl(controls, "⏮", "Previous track", false, KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         addControl(controls, "▶ / Ⅱ", "Play or pause active music", true, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         addControl(controls, "⏭", "Next track", false, KeyEvent.KEYCODE_MEDIA_NEXT);
-        music.addView(controls, new LinearLayout.LayoutParams(-1, dp(64)));
+        LinearLayout.LayoutParams controlsLp = new LinearLayout.LayoutParams(-1, -2);
+        controlsLp.topMargin = dp(6);
+        words.addView(controls, controlsLp);
 
         LinearLayout shortcuts = row();
         shortcuts.setBackground(surface(40));
@@ -663,7 +670,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -749,17 +756,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
         android.graphics.Bitmap cover = !known ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
-        if (fromNotice && MediaAccess.songCover != null) {
-            songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            songArt.setImageIcon(MediaAccess.songCover);
-        } else if (cover != null) {
+        // The notification may hold the cover when the media card does not.
+        if (fromNotice || cover == null && title != null && title.equals(MediaAccess.songName)) cover = MediaAccess.songCover;
+        songFromNotice = fromNotice;
+        if (cover != null) {
+            songArt.setPadding(0, 0, 0, 0);
             songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
             songArt.setImageBitmap(cover);
         } else {
+            songArt.setPadding(0, 0, 0, dp(140));
             songArt.setScaleType(ImageView.ScaleType.CENTER);
-            songArt.setImageDrawable(new LineIcon("music", Color.WHITE, dp(44)));
+            songArt.setImageDrawable(new LineIcon("music", 0xD9FFFFFF, dp(84)));
         }
         songKnown = known;
+        songTick.run();
         songTitle.setText(known ? title : "Your music");
         songArtist.setText(!known ? (songAccess() ? "Tap to open" : "Tap to turn on song names") : artist == null ? "" : artist);
         showRoute();
@@ -767,6 +777,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             PlaybackState state = player == null ? null : player.getPlaybackState();
             boolean playing = fromNotice ? MediaAccess.songPlaying : state != null && state.getState() == PlaybackState.STATE_PLAYING;
             playButton.setText(state == null ? "▶ / Ⅱ" : playing ? "Ⅱ" : "▶");
+            playButton.setTextSize(state == null ? 15 : 22);
         }
     }
 
@@ -784,14 +795,52 @@ public final class MainActivity extends Activity implements SensorEventListener 
         TextView t = button(text, main);
         t.setTextSize(20);
         t.setContentDescription(description);
-        int fill = main ? this.text : accentSoft;
-        t.setTextColor(main ? (isDay() ? Color.WHITE : Color.parseColor("#0B0D11")) : this.text);
-        t.setBackground(rounded(fill, fill, 32));
+        t.setTextColor(Color.WHITE);
+        t.setBackground(rounded(main ? 0x59FFFFFF : 0x33FFFFFF, 0x26FFFFFF, 30));
         t.setOnClickListener(v -> mediaKey(key));
         if (main) playButton = t;
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-        if (row.getChildCount() > 0) lp.leftMargin = dp(10);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(60), dp(60));
+        if (row.getChildCount() > 0) lp.leftMargin = dp(20);
         row.addView(t, lp);
+    }
+
+    private LinearLayout songProgress;
+    private SongBar songBar;
+    private TextView songNow, songEnd;
+    private boolean songFromNotice;
+
+    /** Once a second while a song with a known length plays on the visible home screen. */
+    private final Runnable songTick = new Runnable() {
+        @Override public void run() {
+            handler.removeCallbacks(this);
+            if (resumed && showProgress()) handler.postDelayed(this, 1000);
+        }
+    };
+
+    /** Draws the position; true while it is moving. */
+    private boolean showProgress() {
+        if (songProgress == null) return false;
+        PlaybackState state = player == null ? null : player.getPlaybackState();
+        MediaMetadata data = player == null ? null : player.getMetadata();
+        long length = 0, at = 0;
+        boolean playing = false;
+        if (songFromNotice) {
+            long[] t = SongBar.times(MediaAccess.songTimes);
+            if (t != null) { at = t[0]; length = t[1]; playing = MediaAccess.songPlaying; }
+        } else if (songKnown && state != null && data != null) {
+            length = data.getLong(MediaMetadata.METADATA_KEY_DURATION);
+            playing = state.getState() == PlaybackState.STATE_PLAYING;
+            at = state.getPosition();
+            if (playing && state.getLastPositionUpdateTime() > 0)
+                at += (long) ((SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
+        }
+        songProgress.setVisibility(length > 0 ? View.VISIBLE : View.GONE);
+        if (length <= 0) return false;
+        at = Math.min(at, length);
+        songBar.show(at, length);
+        songNow.setText(SongBar.clock(at));
+        songEnd.setText(SongBar.clock(length));
+        return playing;
     }
 
     private TextView pill(String value, String icon) {
@@ -927,7 +976,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 0.9",
+            setting(page, "Uninstall Malibu Drive", "This is version 1.0",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
