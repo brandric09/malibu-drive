@@ -6,7 +6,8 @@ import android.service.notification.StatusBarNotification;
 
 /**
  * Lets the launcher read the current song title, and show alerts from the ZUS car app
- * and the next turn while Google Maps on this screen is navigating.
+ * and the next turn while Google Maps on this screen is navigating. It also reads the song from
+ * Open Headunit's own notification, which survives when its media card loses it.
  * Every other app's notifications are ignored and nothing is stored or sent anywhere.
  */
 public final class MediaAccess extends NotificationListenerService {
@@ -31,6 +32,43 @@ public final class MediaAccess extends NotificationListenerService {
     /** Android Auto directions shared by Open Headunit; null when there is no route. */
     static HeadunitRoute route;
     static Runnable onNav;
+    /** The phone's song from Open Headunit's notification; songName is null when there is none. */
+    static String songName, songBy;
+    static boolean songPlaying;
+    static android.graphics.drawable.Icon songCover;
+    static Runnable onSong;
+    private static String songKey;
+
+    private static boolean isSong(StatusBarNotification posted) {
+        return HeadunitRoute.PACKAGE.equals(posted.getPackageName())
+                && "media_v2".equals(posted.getNotification().getChannelId());
+    }
+
+    /** Posted again every second with the position, so only a real change reaches the screen. */
+    private static void song(StatusBarNotification posted) {
+        Notification n = posted.getNotification();
+        CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+        if (title == null || title.toString().trim().isEmpty()) return;
+        CharSequence by = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        String name = title.toString(), artist = by == null ? "" : by.toString();
+        // Previous, play or pause, next: the middle one is named after what it would do.
+        boolean playing = n.actions != null && n.actions.length == 3
+                && String.valueOf(n.actions[1].title).toLowerCase(java.util.Locale.US).startsWith("pause");
+        android.graphics.drawable.Icon cover = n.getLargeIcon();
+        boolean same = name.equals(songName) && artist.equals(songBy) && playing == songPlaying
+                && (cover == null) == (songCover == null);
+        songKey = posted.getKey();
+        songName = name; songBy = artist; songPlaying = playing; songCover = cover;
+        if (!same && onSong != null) onSong.run();
+    }
+
+    static void clearSong() {
+        songName = songBy = songKey = null;
+        songPlaying = false;
+        songCover = null;
+        if (onSong != null) onSong.run();
+    }
+
     static final String MAPS = "com.google.android.apps.maps";
 
     /** Only a running route counts, not Maps' other notices. */
@@ -66,9 +104,11 @@ public final class MediaAccess extends NotificationListenerService {
         connected = null;
         navTitle = navText = null;
         if (onNav != null) onNav.run();
+        clearSong();
     }
 
     @Override public void onNotificationRemoved(StatusBarNotification posted) {
+        if (posted.getKey().equals(songKey)) { clearSong(); return; }
         if (posted.getKey().equals(alertKey)) {
             alertTitle = alertText = alertDetails = alertKey = null;
             if (onAlert != null) onAlert.run();
@@ -82,6 +122,7 @@ public final class MediaAccess extends NotificationListenerService {
 
     @Override public void onNotificationPosted(StatusBarNotification posted) {
         Notification n = posted.getNotification();
+        if (isSong(posted)) { song(posted); return; }
         if (isRoute(posted)) { navKey = posted.getKey(); route(n); return; }
         // The car app's permanent "running" notice is not an alert.
         if (!isCarApp(posted.getPackageName()) || (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_GROUP_SUMMARY)) != 0) return;

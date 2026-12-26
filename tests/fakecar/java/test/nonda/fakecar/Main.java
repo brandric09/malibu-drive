@@ -13,6 +13,17 @@ public final class Main extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         TextView t = new TextView(this); t.setText("Fake car app"); setContentView(t);
+        if (getIntent().getBooleanExtra("song", false)) {
+            // The notification Open Headunit 4.2.2 posts, while its media card shows only the stand-in.
+            NotificationManager m = getSystemService(NotificationManager.class);
+            m.createNotificationChannel(new NotificationChannel("media_v2", "m", NotificationManager.IMPORTANCE_LOW));
+            PendingIntent none = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);
+            android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(200, 200, android.graphics.Bitmap.Config.ARGB_8888);
+            pic.eraseColor(0xFF2AA876);
+            m.notify(2, new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
+                    .setContentTitle("Song From Notice").setContentText("Notice Artist").setSubText("00:10 / 03:00").setOngoing(true)
+                    .setLargeIcon(pic).addAction(0, "Previous", none).addAction(0, "Pause", none).addAction(0, "Next", none).build());
+        }
         connected = getIntent().getBooleanExtra("connected", false);
         if (session != null) return;
         boolean hu = getPackageName().startsWith("com.andrerinas");

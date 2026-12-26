@@ -161,6 +161,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         watchMusic();
         MediaAccess.onAlert = this::showAlert;
         MediaAccess.onNav = this::showRoute;
+        MediaAccess.onSong = this::showSong;
         showRoute();
         showAlert();
         offerOldRemoval();
@@ -172,6 +173,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         stopWatchingMusic();
         MediaAccess.onAlert = null;
         MediaAccess.onNav = null;
+        MediaAccess.onSong = null;
         handler.removeCallbacks(clockTick);
         handler.removeCallbacks(askHeadunit);
         if (sensorManager != null) sensorManager.unregisterListener(this);
@@ -613,7 +615,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -684,16 +686,25 @@ public final class MainActivity extends Activity implements SensorEventListener 
         String title = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_TITLE);
         String artist = data == null ? null : data.getString(MediaMetadata.METADATA_KEY_ARTIST);
         boolean known = title != null && !title.trim().isEmpty();
-        // Open Headunit's stand-in text while its song sharing is off.
+        // Open Headunit's stand-in text. Its card can lose the song on connecting; its notification keeps it.
+        boolean fromNotice = false;
         if (known && headunitRunning() && "Connected".equals(artist) && ("Android Auto".equals(title) || "Video".equals(title))) {
+            fromNotice = MediaAccess.songName != null;
             boolean off = headunitConnected != null && !headunitConnected;
             title = off ? "Phone not connected" : "Android Auto";
             artist = headunitConnected == null ? "Checking..." : !off ? "Connected. No song sent yet"
                     : headunitReason.isEmpty() ? "Tap Android Auto to connect" : headunitReason;
         }
+        if (fromNotice) {
+            title = MediaAccess.songName;
+            artist = MediaAccess.songBy;
+        }
         android.graphics.Bitmap cover = !known ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
-        if (cover != null) {
+        if (fromNotice && MediaAccess.songCover != null) {
+            songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            songArt.setImageIcon(MediaAccess.songCover);
+        } else if (cover != null) {
             songArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
             songArt.setImageBitmap(cover);
         } else {
@@ -706,7 +717,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showRoute();
         if (playButton != null) {
             PlaybackState state = player == null ? null : player.getPlaybackState();
-            playButton.setText(state == null ? "▶ / Ⅱ" : state.getState() == PlaybackState.STATE_PLAYING ? "Ⅱ" : "▶");
+            boolean playing = fromNotice ? MediaAccess.songPlaying : state != null && state.getState() == PlaybackState.STATE_PLAYING;
+            playButton.setText(state == null ? "▶ / Ⅱ" : playing ? "Ⅱ" : "▶");
         }
     }
 
@@ -867,7 +879,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 0.7",
+            setting(page, "Uninstall Malibu Drive", "This is version 0.8",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");

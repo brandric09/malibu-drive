@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.drive"
+PKG = "com.malibudrive.auto"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -95,8 +95,11 @@ adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " 
 want("The phone's connection dropped", "why it ended"); shot("nophone")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true"); time.sleep(3)
-start(); time.sleep(5); want("Map is off: pick Network stream, then reconnect", "map reason")
+start(); time.sleep(5); want("No live map from the phone yet", "map reason")
 want("Connected. No song sent yet", "song reason"); shot("why")
+adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
+adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true"); time.sleep(3)
+start(); time.sleep(5); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
 import socket, threading

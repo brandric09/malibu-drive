@@ -109,7 +109,7 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         @Override public void run() {
             while (!closed) {
                 try { play(); }
-                catch (java.net.ConnectException e) { say("Map is off: pick Network stream, then reconnect"); }
+                catch (java.net.ConnectException e) { say("No live map from the phone yet"); }
                 catch (Exception e) { if (!closed && received > 0) say("Map stopped: " + e.getClass().getSimpleName()); }
                 finally { release(); }
                 if (shown) { shown = false; post(() -> { if (player == this) setLive(false); }); }
