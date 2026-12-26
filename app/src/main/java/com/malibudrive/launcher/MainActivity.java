@@ -951,7 +951,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     }
 
     private SongBar songBar, bigBar;
-    private View bigPlayer;
+    private View bigPlayer, homePage;
     private ImageView bigArt;
     private TextView bigTitle, bigArtist, bigPlay;
 
@@ -1009,7 +1009,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         keysLp.topMargin = dp(18);
         side.addView(keys, keysLp);
         side.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+        homePage = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
         addContentView(page, new FrameLayout.LayoutParams(-1, -1));
+        homePage.setVisibility(View.INVISIBLE);
         showSong();
     }
 
@@ -1030,6 +1032,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         View page = bigPlayer;
         bigPlayer = null;
         bigBar = null;
+        if (homePage != null) homePage.setVisibility(View.VISIBLE);
+        homePage = null;
         if (page != null && page.getParent() != null) ((ViewGroup) page.getParent()).removeView(page);
     }
     private boolean songFromNotice;
