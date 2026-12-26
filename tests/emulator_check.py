@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.launcher"
+PKG = "com.malibudrive.home"
+CLS = "com.malibudrive.launcher"
+OLD = "com.malibudrive.launcher"
 def adb(*a):
     return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=90).stdout
 def nodes():
@@ -18,7 +20,7 @@ def focus():
 def start():
     for p in (PKG, "com.android.settings", "com.android.chrome"):
         adb("shell", "am", "force-stop", p)
-    adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n", PKG + "/.MainActivity"); time.sleep(2)
+    adb("shell", "am", "start", "-W", "-f", "0x10008000", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(2)
 def tap(label):
     for n in nodes():
         if n.get("text", "").lower() == label.lower():
@@ -41,12 +43,12 @@ def shot(name):
     Image.open(io.BytesIO(raw)).convert("RGB").resize((768, 450)).save(out, "JPEG", quality=70)
     print("SHOT", name, base64.b64encode(out.getvalue()).decode())
 # Run every check with song-name access switched on, as the owner will have it.
-adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + PKG + ".MediaAccess")
+adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
 start(); print("HOME", focus(), texts()); shot("home")
 start(); tap("All apps"); shot("apps")
 # Force day for one picture, then put automatic-by-clock behaviour back by reinstalling data.
 start(); tap("Night"); shot("day"); adb("shell", "pm", "clear", PKG)
-adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + PKG + ".MediaAccess")
+adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
 for path in [["Navigate  ›"], ["⏮"], ["⏭"], ["▶ / Ⅱ"], ["Your music"], ["Phone"], ["Android Auto"], ["iPhone"], ["Radio"], ["Camera"],
              ["Car health"], ["Car health", "Read engine codes"], ["Car health", "Open diagnostic app"], ["All apps"],
              ["Settings"], ["All apps", "Android settings"], ["Settings", "Android settings"], ["Settings", "Apps"], ["Settings", "Phone & maps"], ["Settings", "Phone & maps", "Bluetooth"],
@@ -74,7 +76,7 @@ if "fakecar" not in focus(): fails.append("music card should open the playing ap
 start(); tap("Car health")
 if "fakecar" not in focus(): fails.append("Car health should open the car app: " + focus())
 # Back and Home as the default home screen; pop-ups in night colours.
-adb("shell", "cmd", "package", "set-home-activity", PKG + "/.MainActivity")
+adb("shell", "cmd", "package", "set-home-activity", PKG + "/" + CLS + ".MainActivity")
 start(); adb("shell", "input", "keyevent", "BACK"); time.sleep(2); want("Malibu Drive", "Back at home")
 tap("Settings"); adb("shell", "input", "keyevent", "HOME"); time.sleep(2); want("All apps", "Home from Settings")
 tap("Day"); tap("Settings"); shot("settings"); tap("Accent color"); shot("popup"); want("Choose an accent color", "pop-up opens")
@@ -89,6 +91,17 @@ for density, scale in (("213", "1.0"), ("240", "1.0"), ("160", "1.3")):
 adb("shell", "wm", "density", "160"); adb("shell", "settings", "put", "system", "font_scale", "1.0")
 start()
 print("MEMORY", [l.strip() for l in adb("shell", "dumpsys", "meminfo", PKG).splitlines() if "TOTAL" in l][:1])
+# Installs beside an old version that has the old name, and can remove it.
+start(); tap("Settings"); tap("Uninstall Malibu Drive")
+if "com.android.settings" not in focus(): fails.append("app page did not open: " + focus())
+print(adb("install", "-r", "build/fakecar/old.apk").strip())
+if OLD not in adb("shell", "pm", "list", "packages", OLD): fails.append("old stand-in missing")
+start(); want("Remove the old Malibu Drive?", "old version offer"); shot("old")
+tap("Remove old version"); print("REMOVE", texts()); tap("OK"); time.sleep(3)
+if OLD in adb("shell", "pm", "list", "packages", OLD): fails.append("old version was not removed")
+start()
+if "Remove the old Malibu Drive?" in texts(): fails.append("still offers removal")
+want("Malibu Drive", "home after removal")
 log = adb("logcat", "-d")
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l) or f"ANR in {PKG}" in l]
 if crash: fails.append("crash: " + "\n".join(crash[:10]))

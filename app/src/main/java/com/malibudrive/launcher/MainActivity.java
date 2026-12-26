@@ -136,6 +136,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         MediaAccess.onNav = this::showRoute;
         showRoute();
         showAlert();
+        offerOldRemoval();
     }
 
     @Override protected void onPause() {
@@ -494,6 +495,30 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
+    private static final String OLD_VERSION = "com.malibudrive.launcher";
+    private boolean oldOffered;
+
+    private boolean oldInstalled() {
+        return !OLD_VERSION.equals(getPackageName()) && getPackageManager().getLaunchIntentForPackage(OLD_VERSION) != null;
+    }
+
+    /** Asked once each time the launcher starts, until the old version is gone. */
+    private void offerOldRemoval() {
+        if (oldOffered || !oldInstalled()) return;
+        oldOffered = true;
+        dialog().setTitle("Remove the old Malibu Drive?")
+                .setMessage("The old version is still on this radio. You only need this new one.")
+                .setPositiveButton("Remove old version", (d, w) -> removeOld())
+                .setNegativeButton("Not now", null).show();
+    }
+
+    private void removeOld() { openPackageScreen(Intent.ACTION_DELETE, OLD_VERSION); }
+
+    private void openPackageScreen(String action, String name) {
+        try { startActivity(new Intent(action, android.net.Uri.fromParts("package", name, null))); }
+        catch (ActivityNotFoundException | SecurityException e) { toast("This screen does not allow that."); }
+    }
+
     private ComponentName mediaAccess() { return new ComponentName(this, MediaAccess.class); }
 
     /** Only while the launcher is visible; without notification access the card stays generic. */
@@ -673,6 +698,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         setContentView(scroll);
 
         LinearLayout head = row();
+        head.setBaselineAligned(false);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = label("Settings", 30, text, true);
         head.addView(heading, new LinearLayout.LayoutParams(0, dp(52), 1));
         TextView back = button("‹  Home", false);
@@ -696,6 +723,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
+            setting(page, "Uninstall Malibu Drive", "Opens this app's page, for updates or removal",
+                    v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
+            if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
             setting(page, "Day and night mode", modeDescription(), v -> chooseThemeFromSettings());
             setting(page, "Accent color", accentName(), v -> chooseAccent());

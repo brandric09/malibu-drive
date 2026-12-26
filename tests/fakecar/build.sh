@@ -8,3 +8,8 @@ javac -nowarn -source 8 -target 8 -classpath "$ANDROID_JAR" -d $O/c $(find java 
 (cd $O && zip -q u.apk classes.dex)
 "$ANDROID_BUILD_TOOLS/zipalign" -f 4 $O/u.apk $O/a.apk
 "$ANDROID_BUILD_TOOLS/apksigner" sign --ks $B/private/test-signing.jks --ks-key-alias malibu-drive-test --ks-pass file:$B/private/signing-password.txt --out $O/fakecar.apk $O/a.apk
+# The same stub under the launcher's old package name, to test removing it.
+"$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --rename-manifest-package com.malibudrive.launcher --manifest AndroidManifest.xml -o $O/u2.apk
+(cd $O && zip -q u2.apk classes.dex)
+"$ANDROID_BUILD_TOOLS/zipalign" -f 4 $O/u2.apk $O/a2.apk
+"$ANDROID_BUILD_TOOLS/apksigner" sign --ks $B/private/test-signing.jks --ks-key-alias malibu-drive-test --ks-pass file:$B/private/signing-password.txt --out $O/old.apk $O/a2.apk
