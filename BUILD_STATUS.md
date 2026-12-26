@@ -201,3 +201,11 @@ BASELINE: ec6077a, run 51974312030 = success; release "latest" updated from it (
 CHANGES: song, artist, cover and play state fall back to that notification. Map text now "No live map from the phone yet".
 OPEN: live map. Either the second screen setting is off, or the phone never opens the second display. Waiting for a photo of Open Headunit's Displays page.
 PENDING OWNER APPROVAL: one permanent signing key as a private GitHub secret, so updates install over the old copy and keep its switches.
+
+## Checkpoint 2026-12-26 10:55 CST: 0.9
+OWNER ASKED: weather and location on the home screen.
+BASELINE: f5df03e, run 51976421780 = success; release "latest" updated from it (0.9-test, package com.malibudrive.main). Includes the 0.8 song fix.
+CHANGES: temperature and nearest town in the header; tap for details. Town lookup is offline (GeoNames, CC BY 4.0). Weather from Open-Meteo with a position rounded to 0.1 degree, only while the home screen is in front; last reading shown up to 3 hours.
+EVIDENCE: 27 screen tests; emulator with a set position showed the right town and a real weather answer.
+NOT VERIFIED ON THE RADIO: whether it has a working GPS antenna; weather while driving needs the radio online.
+OPEN: live map (waiting for the Displays page photo). PENDING OWNER APPROVAL: permanent signing key.
