@@ -149,3 +149,12 @@ NOT VERIFIED ON THE RADIO: this build; ZUS app and adapter pairing; whether ZLin
 NOT POSSIBLE FROM THE LAUNCHER: showing the live Android Auto or CarPlay map inside the home screen.
 PRODUCTION STATE: an earlier build is on the radio. APPROVALS: owner installs it himself.
 NEXT: owner installs this build and turns on Settings > Phone & maps > Show songs, directions and car alerts.
+
+## Checkpoint 2026-12-25 18:05 CST: full audit
+BASELINE: 1f4ac74, run 51867046802 = success; release "latest" updated from it (version 0.2-test).
+CORRECTION: emulator runs before this one were really 640x600, not 1024x600 (Android capped the size override). Fixed with a larger profile; the test now fails if the picture is not 1024x600.
+FIXED: three or more engine codes were silently ignored by the automatic check; wrong factory time zone could swap day and night; Android Auto/iPhone/ZUS found by package; music controls act on the shown player, real play/pause symbol, card opens the playing app; ended alerts and routes clear, closed alerts stay closed; offline map downloads no longer look like a route; pop-ups follow night mode and close on Home; Back on the home screen; no restart when devices are plugged in; layout fixed at 1024 units; long song names; All apps refreshes; night brightness default 60%.
+EVIDENCE: 22 screen tests, logic tests (four-code reply), emulator tap-through with a stand-in app: song shown, pause/play reached it, alert shown and closed. About 20 MB memory on the emulator.
+NOT VERIFIED ON THE RADIO: everything vendor-dependent (ZLink, Open Headunit, radio, camera, ZUS adapter, real Maps route, speed).
+KNOWN COSMETIC: bottom edge of the Home pill in Settings is slightly clipped.
+NEXT: owner installs from the release while parked.
