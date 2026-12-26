@@ -253,6 +253,21 @@ public class LauncherUiTest {
         }
     }
 
+    /** Open Headunit greets with SPS and PPS, may continue mid-stream, and sends later key pictures bare. */
+    @Test public void keyPictureGetsInstructionsThatCameEarlier() {
+        byte[] sps = {0, 0, 0, 1, 0x67, 1, 2, 3}, pps = {0, 0, 0, 1, 0x68, 4, 5, 6};
+        byte[] p = {0, 0, 0, 1, 0x41, (byte) 0x9A, 7, 7}, idr = {0, 0, 0, 1, 0x65, (byte) 0x88, 8, 8};
+        java.util.List<byte[]> keys = new java.util.ArrayList<>();
+        H264Splitter s = new H264Splitter((data, length, key) -> { if (key) keys.add(data); });
+        for (byte[] part : new byte[][] {sps, pps, p, p, idr, p, idr, p}) s.feed(part, part.length);
+        s.flush();
+        assertEquals(2, keys.size());
+        for (byte[] key : keys) {
+            assertEquals(24, key.length);
+            assertEquals(0x67, key[4]); assertEquals(0x68, key[12]); assertEquals(0x65, key[20]);
+        }
+    }
+
     @Test public void openHeadunitDirections() {
         HeadunitRoute r = HeadunitRoute.of(4, 2, "Turn", 480, "Main St", "5:30 PM", 720, 6500, "725 Circle Dr");
         assertEquals("→", r.arrow);

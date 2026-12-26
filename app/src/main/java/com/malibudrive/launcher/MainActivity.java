@@ -504,7 +504,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         }
         boolean routing = MediaAccess.navTitle != null;
         navTitle.setText(routing ? MediaAccess.navTitle : "Navigate  ›");
-        navText.setText(routing ? MediaAccess.navText : "Open your maps app");
+        // While Android Auto is connected, say what the map is waiting for.
+        String why = liveMap == null || player == null || !HeadunitRoute.PACKAGE.equals(player.getPackageName())
+                ? "" : liveMap.status();
+        navText.setText(routing ? MediaAccess.navText : why.isEmpty() ? "Open your maps app" : why);
     }
 
     private void openCarHealth() {
@@ -574,12 +577,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String OLD_VERSION = "com.malibudrive.launcher";
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home"};
     private boolean oldOffered;
 
-    private boolean oldInstalled() {
-        return !OLD_VERSION.equals(getPackageName()) && getPackageManager().getLaunchIntentForPackage(OLD_VERSION) != null;
+    private String oldVersion() {
+        for (String old : OLD_VERSIONS)
+            if (!old.equals(getPackageName()) && getPackageManager().getLaunchIntentForPackage(old) != null) return old;
+        return null;
     }
+
+    private boolean oldInstalled() { return oldVersion() != null; }
 
     /** Asked once each time the launcher starts, until the old version is gone. */
     private void offerOldRemoval() {
@@ -591,7 +598,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 .setNegativeButton("Not now", null).show();
     }
 
-    private void removeOld() { openPackageScreen(Intent.ACTION_DELETE, OLD_VERSION); }
+    private void removeOld() { if (oldInstalled()) openPackageScreen(Intent.ACTION_DELETE, oldVersion()); }
 
     private void openPackageScreen(String action, String name) {
         try { startActivity(new Intent(action, android.net.Uri.fromParts("package", name, null))); }
@@ -644,7 +651,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         // Open Headunit's stand-in text while its song sharing is off.
         if (known && player.getPackageName().equals(HeadunitRoute.PACKAGE) && "Video".equals(title) && "Connected".equals(artist)) {
             title = "Android Auto";
-            artist = "Connected";
+            artist = "Connected. No song sent yet";
         }
         android.graphics.Bitmap cover = !known ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
@@ -658,6 +665,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         songKnown = known;
         songTitle.setText(known ? title : "Your music");
         songArtist.setText(!known ? (songAccess() ? "Tap to open" : "Tap to turn on song names") : artist == null ? "" : artist);
+        showRoute();
         if (playButton != null) {
             PlaybackState state = player == null ? null : player.getPlaybackState();
             playButton.setText(state == null ? "▶ / Ⅱ" : state.getState() == PlaybackState.STATE_PLAYING ? "Ⅱ" : "▶");
@@ -821,7 +829,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "Opens this app's page, for updates or removal",
+            setting(page, "Uninstall Malibu Drive", "This is version 0.6",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");

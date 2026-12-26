@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home"
+PKG = "com.malibudrive.radio"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -87,6 +87,12 @@ want("Arrive 6:45PM · 12 min · 4.0 mi · 725 Example Dr", "trip"); shot("route
 adb("shell", "input", "keyevent", "BACK"); tap("Settings"); tap("‹  Home"); want("0.3 mi", "route after Settings")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected"); time.sleep(2)
 want("Navigate  ›", "normal screen after disconnect")
+# Android Auto connected but nothing shared: the cards must say so.
+adb("shell", "am", "force-stop", "test.nonda.fakecar"); print(adb("install", "-r", "build/fakecar/hu.apk").strip())
+adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main"); time.sleep(3)
+start(); time.sleep(4); want("Map is off: pick Network stream, then reconnect", "map reason")
+want("Connected. No song sent yet", "song reason"); shot("why")
+adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
 import socket, threading
 stop = threading.Event(); clients = []
@@ -96,10 +102,17 @@ def serve(sock):
         except OSError: return
         clients.append(c)
         def run(c=c):
-            units = open("tests/live_map.h264", "rb").read()
+            raw = open("tests/live_map.h264", "rb").read()
+            nals = [b"\0\0\0\1" + n for n in raw.replace(b"\0\0\0\1", b"\0\0\1").split(b"\0\0\1") if n]
+            sets = b"".join(n for n in nals if n[4] & 31 in (7, 8))
+            pictures = [n for n in nals if n[4] & 31 in (1, 5)]
             try:
+                # Open Headunit's order: instructions once, then mid-stream, then bare key pictures.
+                c.sendall(sets)
+                queue = pictures[10:30]
                 while not stop.is_set():
-                    for i in range(0, len(units), len(units) // 60 + 1): c.sendall(units[i:i + len(units) // 60 + 1]); time.sleep(1 / 30)  # a real 30 pictures a second
+                    for n in queue: c.sendall(n); time.sleep(1 / 30)
+                    queue = pictures[30:60]
             except OSError: pass
         threading.Thread(target=run, daemon=True).start()
 listener = socket.socket(); listener.bind(("127.0.0.1", 0)); listener.listen(5)

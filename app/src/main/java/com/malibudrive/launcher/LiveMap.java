@@ -26,6 +26,8 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
     private final Runnable onChange;
     private Player player;
     private boolean allowed, live;
+    private static boolean softwareDecoder;   // chosen for good once the hardware one fails
+    private volatile String status = "";
     private int videoWidth = 800, videoHeight = 480;
 
     LiveMap(Context context, Runnable onChange) {
@@ -36,6 +38,9 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
     }
 
     boolean isLive() { return live; }
+
+    /** Why there is no map yet, in plain words. */
+    String status() { return status; }
 
     /** On while the launcher is in front; off frees the video decoder for Android Auto itself. */
     void setAllowed(boolean on) { allowed = on; update(); }
@@ -83,7 +88,13 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         private volatile Socket socket;
         private MediaCodec codec;
         private boolean shown;
-        private long frames;
+        private long frames, received;
+
+        private void say(String now) {
+            if (now.equals(status)) return;
+            status = now;
+            post(() -> { if (player == this) onChange.run(); });
+        }
 
         Player(SurfaceTexture texture) { super("malibu-live-map"); setDaemon(true); surface = new Surface(texture); }
 
@@ -97,7 +108,8 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         @Override public void run() {
             while (!closed) {
                 try { play(); }
-                catch (Exception e) { /* Android Auto is not running, or it just stopped. */ }
+                catch (java.net.ConnectException e) { say("Map is off: pick Network stream, then reconnect"); }
+                catch (Exception e) { if (!closed && received > 0) say("Map stopped: " + e.getClass().getSimpleName()); }
                 finally { release(); }
                 if (shown) { shown = false; post(() -> { if (player == this) setLive(false); }); }
                 if (!closed) try { sleep(RETRY_MS); } catch (InterruptedException e) { break; }
@@ -115,13 +127,24 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
                 InputStream in = s.getInputStream();
                 H264Splitter splitter = new H264Splitter(this);
                 byte[] chunk = new byte[64 * 1024];
+                long began = android.os.SystemClock.elapsedRealtime();
+                received = 0;
+                say("Map: waiting for your phone");
                 while (!closed) {
                     try {
                         int n = in.read(chunk);
                         if (n < 0) return;
+                        received += n;
+                        if (!shown) say("Map: loading " + received / 1024 + " KB");
                         splitter.feed(chunk, n);
                     } catch (SocketTimeoutException quiet) { splitter.flush(); }
                     drain();
+                    // The phone sends a full picture only when asked, and joining again is how to ask.
+                    if (codec == null && android.os.SystemClock.elapsedRealtime() - began > 9000) return;
+                    if (!shown && frames > 90) {
+                        softwareDecoder = true;
+                        throw new IllegalStateException("no picture came out");
+                    }
                 }
             }
         }
@@ -132,9 +155,16 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
                     if (!key) return;
                     MediaFormat format = MediaFormat.createVideoFormat("video/avc", 800, 480);
                     format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 1024);
-                    codec = MediaCodec.createDecoderByType("video/avc");
-                    codec.configure(format, surface, null, 0);
-                    codec.start();
+                    try {
+                        codec = softwareDecoder ? MediaCodec.createByCodecName("OMX.google.h264.decoder")
+                                : MediaCodec.createDecoderByType("video/avc");
+                        codec.configure(format, surface, null, 0);
+                        codec.start();
+                    } catch (IOException | RuntimeException e) {
+                        softwareDecoder = !softwareDecoder;   // busy or missing: use the other one next time
+                        throw e;
+                    }
+                    frames = 0;
                 }
                 for (int tries = 0; tries < 20 && !closed; tries++) {
                     int i = codec.dequeueInputBuffer(20000);

@@ -13,6 +13,7 @@ public final class Main extends Activity {
         super.onCreate(b);
         TextView t = new TextView(this); t.setText("Fake car app"); setContentView(t);
         if (session != null) return;
+        boolean hu = getPackageName().startsWith("com.andrerinas");
         session = new MediaSession(getApplicationContext(), "fake");
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { state(PlaybackState.STATE_PLAYING); }
@@ -21,8 +22,8 @@ public final class Main extends Activity {
         android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
         art.eraseColor(0xFFE0703A);
         session.setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, "Test Song With A Long Name")
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test Artist")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, hu ? "Video" : "Test Song With A Long Name")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, hu ? "Connected" : "Test Artist")
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).build());
         state(PlaybackState.STATE_PLAYING);
         session.setActive(true);

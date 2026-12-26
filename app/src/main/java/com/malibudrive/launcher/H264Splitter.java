@@ -13,11 +13,13 @@ final class H264Splitter {
     private int unitStart = -1;      // where the current picture begins
     private int nalStart = -1;       // start code of the NAL being read
     private boolean hasPicture, key;
+    private int nalType, unitSets;   // 1 = has SPS, 2 = has PPS
+    private byte[] sps, pps;         // may arrive long before the picture that needs them
 
     H264Splitter(Sink sink) { this.sink = sink; }
 
     void feed(byte[] data, int length) {
-        if (size + length > LIMIT) { size = scan = 0; unitStart = nalStart = -1; hasPicture = key = false; }
+        if (size + length > LIMIT) { size = scan = 0; unitStart = nalStart = -1; hasPicture = key = false; unitSets = 0; }
         if (size + length > buf.length) buf = java.util.Arrays.copyOf(buf, Math.max(buf.length * 2, size + length));
         System.arraycopy(data, 0, buf, size, length);
         size += length;
@@ -35,11 +37,16 @@ final class H264Splitter {
     void flush() { if (hasPicture) emit(size); }
 
     private void onNal(int start, int type, boolean firstSlice) {
+        if (nalStart >= 0 && nalType == 7) sps = java.util.Arrays.copyOfRange(buf, nalStart, start);
+        if (nalStart >= 0 && nalType == 8) pps = java.util.Arrays.copyOfRange(buf, nalStart, start);
         boolean slice = type >= 1 && type <= 5;
         boolean opens = type >= 6 && type <= 9 || slice && firstSlice;
         if (hasPicture && opens) start = emit(start);
         if (unitStart < 0) unitStart = start;
         nalStart = start;
+        nalType = type;
+        if (type == 7) unitSets |= 1;
+        if (type == 8) unitSets |= 2;
         if (slice) { hasPicture = true; if (type == 5) key = true; }
     }
 
@@ -47,6 +54,15 @@ final class H264Splitter {
     private int emit(int end) {
         byte[] out = java.util.Arrays.copyOfRange(buf, unitStart, end);
         boolean wasKey = key;
+        // A key picture without its own decoding instructions gets the last ones in front.
+        if (wasKey && unitSets != 3 && sps != null && pps != null) {
+            byte[] whole = new byte[sps.length + pps.length + out.length];
+            System.arraycopy(sps, 0, whole, 0, sps.length);
+            System.arraycopy(pps, 0, whole, sps.length, pps.length);
+            System.arraycopy(out, 0, whole, sps.length + pps.length, out.length);
+            out = whole;
+        }
+        unitSets = 0;
         System.arraycopy(buf, end, buf, 0, size - end);
         size -= end;
         scan = Math.max(0, scan - end);
