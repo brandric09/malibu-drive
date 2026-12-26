@@ -176,3 +176,12 @@ EVIDENCE: 24 screen tests; emulator end to end with a sample stream: shown, surv
 NOT VERIFIED ON THE RADIO: whether the phone keeps sending the second map while Android Auto is behind the home screen; decoder load; song names.
 OWNER SETUP in Open Headunit: Graphics > Displays > Second Android Auto screen > Network stream. Advanced > Audio > AA now playing on media session.
 NOTE: each build has its own signing key, so the installed copy must be uninstalled first (Settings > Screen > Uninstall Malibu Drive).
+
+## Checkpoint 2026-12-25 22:15 CST: 0.6
+OWNER REPORT: 0.5 on the radio with both Open Headunit switches reportedly set: no map, no song ("Android Auto, Connected").
+BASELINE: 045baba, run 51893564844 = success; release "latest" updated from it.
+FIXED: decoding instructions (SPS/PPS) that arrive apart from the key picture were dropped, leaving no map. Rejoins if no key picture comes in 9 s; switches to the software decoder if the hardware one gives nothing.
+ADDED: map and music cards say what is missing while Android Auto is connected. Package is now com.malibudrive.radio, so it installs beside 0.4/0.5 and offers to remove them.
+EVIDENCE: 25 screen tests; emulator with the stream in Open Headunit's order; reason texts checked with a stand-in Open Headunit.
+OPEN: the cause on the owner's radio is NOT confirmed. The song problem has no fix in 0.6, only a clearer message.
+NEXT: photo of the 0.6 home screen with Android Auto connected; the map card text decides the next step.
