@@ -237,3 +237,8 @@ SENT OUT, NEW: destination address (Nominatim) and start/end position (OSRM), on
 EVIDENCE: 35 screen tests; emulator pass including a real road line and the real cover for the owner's song in place of a black one.
 NOT VERIFIED ON THE RADIO: 1.2 itself, whether the phone opens the second screen, whether it shares the address.
 KNOWN: street names turn with the map and can be upside down. A GitHub secret cannot be written from this workspace, so the permanent signing key needs another home.
+
+## Checkpoint 2026-12-26 18:20 CST: 1.5
+OWNER: 1.2 on the radio shows heading-up map, real cover, moving time. Asked for faster covers taken from Android Auto, tidier All apps, offline GPS, a start-up clip of his own car. Rejected two clips (generic car; flat cut-out).
+CHANGES SINCE 1.2: later cover from the phone is no longer ignored; two cover sources at once; same-shape icons; Offline GPS opens HERE WeGo; "Show my route" setup and a check of what the phone sends; start-up clip made from the owner's photos (photos themselves are not in this public repo).
+NOT VERIFIED ON THE RADIO: anything after 1.2. OPEN: phone's own map and directions need two switches in Open Headunit.
