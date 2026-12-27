@@ -356,6 +356,13 @@ public class LauncherUiTest {
         assertEquals("Head toward US-59 N", HeadunitRoute.of(1, 3, "Depart", -1, "toward US-59 N", "", 600, 5000, "").road);
     }
 
+    @Test public void onlyCarPlayCountsAsAnIphone() {
+        assertEquals(true, MainActivity.iphone("CONNECTED", "carplay_wireless"));
+        assertEquals(false, MainActivity.iphone("CONNECTED", "auto_wireless"));
+        assertEquals(false, MainActivity.iphone("DISCONNECT", null));
+        assertNull(MainActivity.iphone("MAIN_PAGE_SHOW", "carplay_wired"));
+    }
+
     @Test public void mapTurnsTheShortWay() {
         assertEquals(180, StreetMap.direction(37.01, -94.7, 37.0, -94.7), 0.01);
         assertEquals(90, StreetMap.direction(37, -94.71, 37, -94.7), 0.01);

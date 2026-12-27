@@ -253,3 +253,8 @@ ADDED TESTS: Home during the clip, two players at once, 40 redraws with a memory
 ## Checkpoint 2026-12-27 10:00 CST: 1.8
 OWNER PHOTOS (1.7): THE PHONE'S OWN GOOGLE MAP AND SHARED DIRECTIONS NOW WORK ON THE RADIO. Our turn and arrival bars sat on top of the phone's own; the sides of its picture were cut; no song picture with the hotspot off; tapping the map did not go straight to Android Auto.
 CHANGES: no own bars over the phone's map; wider map card, whole picture shown; map and dock button open the running projection screen directly; a song sent again without its picture keeps the good one; the card says what picture the phone sent when there is none; cover search uses the first artist.
+
+## Checkpoint 2026-12-27 10:15 CST: 1.9
+OWNER ASKED: work with an iPhone through ZLink too. FOUND (public projects and issue reports): ZLink broadcasts com.zjinnova.zlink with status and phoneMode; its media session has been reported empty, with no song, picture or notification, and no shared map.
+CHANGES: with CarPlay on, the card shows the iPhone, its buttons go to ZLink, and card and Navigate open CarPlay; Android Auto stays separate and goes first. If this radio's ZLink does share a song, the card shows it by itself.
+NOT VERIFIED ON THE RADIO: whether its ZLink sends these messages.

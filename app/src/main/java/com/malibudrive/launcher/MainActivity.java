@@ -132,6 +132,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         android.content.IntentFilter power = new android.content.IntentFilter(Intent.ACTION_SCREEN_ON);
         power.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(screenPower, power);
+        registerReceiver(zlink, new android.content.IntentFilter("com.zjinnova.zlink"));
         showHome();
     }
 
@@ -141,6 +142,34 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (!resumed) return;
             maybeUpdateTheme();
             if (Intro.due(MainActivity.this, prefs)) Intro.play(MainActivity.this);
+        }
+    };
+
+    /** An iPhone is on CarPlay in the radio's own ZLink app. */
+    private static boolean iphoneOn;
+    private boolean iphoneCard;
+
+    /** Null when the message says nothing about whether a phone is connected. */
+    static Boolean iphone(String status, String mode) {
+        if (status == null) return null;
+        switch (status) {
+            case "CONNECTED": case "MAIN_AUDIO_START": case "PHONE_CALL_ON":
+                return mode == null ? null : mode.toLowerCase(Locale.US).startsWith("carplay");
+            case "DISCONNECT": case "DISCONNECTED": case "EXITED": return false;
+            default: return null;
+        }
+    }
+
+    /** ZLink says when a phone comes and goes, but not which song it plays. */
+    private final android.content.BroadcastReceiver zlink = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent i) {
+            Boolean now = iphone(i.getStringExtra("status"), i.getStringExtra("phoneMode"));
+            if (now == null || now == iphoneOn) return;
+            iphoneOn = now;
+            if (!resumed) return;
+            try { if (sessions != null) { pickPlayer(sessions.getActiveSessions(mediaAccess())); return; } }
+            catch (SecurityException e) { /* access was just withdrawn */ }
+            showSong();
         }
     };
 
@@ -246,6 +275,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override protected void onDestroy() {
         unregisterReceiver(headunit);
         unregisterReceiver(screenPower);
+        unregisterReceiver(zlink);
         outside.close();
         if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
         super.onDestroy();
@@ -501,6 +531,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 return;
             }
             if (streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
+            if (iphoneOn && !phoneOn()) { openShortcut("carplay", "Choose your CarPlay app"); return; }
             if (!phoneOn() && streets.blank() && openOffline()) return;
             // While the phone is connected, its own map is the maps app.
             if ((phoneOn() || MediaAccess.route != null || liveMap.isLive()) && openAndroidAuto(v)) return;
@@ -517,6 +548,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.setBackground(back);
         music.setClipToOutline(true);
         music.setOnClickListener(v -> {
+            if (iphoneCard) { openShortcut("carplay", "Choose your CarPlay app"); return; }
             if (!songAccess() && openSongAccess()) return;
             openPlayer();
         });
@@ -792,7 +824,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         boolean routing = MediaAccess.navTitle != null;
         boolean setUp = !routing && needsSetup();
         navTitle.setText(routing ? MediaAccess.navTitle : setUp ? "Show my route  ›" : "Navigate  ›");
-        navText.setText(routing ? MediaAccess.navText : setUp ? "Tap for the one-time setup" : "Open your maps app");
+        navText.setText(routing ? MediaAccess.navText : setUp ? "Tap for the one-time setup" : iphoneOn && !phoneOn() ? "Open CarPlay" : "Open your maps app");
     }
 
     private static final int REQ_LOCATION = 73;
@@ -900,7 +932,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -967,6 +999,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             headunitThere = true;
             if (MediaAccess.songName != null && MediaAccess.songPlaying) best = c;
         }
+        // With an iPhone connected the buttons belong to ZLink, unless something else really plays.
+        PlaybackState playing = best == null ? null : best.getPlaybackState();
+        if (iphoneOn && !phoneOn() && (playing == null || playing.getState() != PlaybackState.STATE_PLAYING))
+            for (MediaController c : found == null ? new ArrayList<MediaController>() : found) if (c.getPackageName().contains("zlink")) best = c;
         followPlayer(best);
     }
 
@@ -999,6 +1035,15 @@ public final class MainActivity extends Activity implements SensorEventListener 
             title = MediaAccess.songName;
             by = artist = MediaAccess.songBy;
         }
+        PlaybackState now = player == null ? null : player.getPlaybackState();
+        iphoneCard = iphoneOn && !phoneOn() && !(real && (player.getPackageName().contains("zlink")
+                || now != null && now.getState() == PlaybackState.STATE_PLAYING));
+        if (iphoneCard) {
+            known = true;
+            real = standIn = false;
+            title = "iPhone";
+            artist = "CarPlay is connected. Tap to open";
+        }
         if (real) {
             if (!title.equals(prefs.getString("last_song", "")))
                 prefs.edit().putString("last_song", title).putString("last_artist", artist == null ? "" : artist).apply();
@@ -1009,8 +1054,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             by = prefs.getString("last_artist", "");
             artist = by.isEmpty() ? "Last played" : "Last played · " + by;
         }
-        android.graphics.Bitmap cover = !known ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-        if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
+        android.graphics.Bitmap cover = !known || iphoneCard ? null : data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+        if (known && !iphoneCard && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
         // The notification may hold the cover when the media card does not.
         if (fromNotice || cover == null && title != null && title.equals(MediaAccess.songName)) cover = MediaAccess.songCover;
         if (standIn && !fromNotice) cover = null;
@@ -1028,7 +1073,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         } else {
             songArt.setPadding(0, 0, 0, dp(140));
             songArt.setScaleType(ImageView.ScaleType.CENTER);
-            songArt.setImageDrawable(new LineIcon("music", 0xD9FFFFFF, dp(84)));
+            songArt.setImageDrawable(new LineIcon(iphoneCard ? "iphone" : "music", 0xD9FFFFFF, dp(84)));
         }
         songKnown = known;
         coverNote.setVisibility(coverless && fromNotice ? View.VISIBLE : View.GONE);
@@ -1281,7 +1326,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void mediaKey(int key) {
         // Control the player shown on the card; otherwise let Android choose one.
-        if (player != null) {
+        if (player != null && !(iphoneCard && headunitRunning())) {
             player.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
             player.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
             return;
@@ -1344,7 +1389,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 1.8",
+            setting(page, "Uninstall Malibu Drive", "This is version 1.9",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");

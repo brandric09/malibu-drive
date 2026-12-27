@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home10"
+PKG = "com.malibudrive.home11"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -254,6 +254,12 @@ for c in clients:
     c.close()
 adb("reverse", "--remove-all"); time.sleep(6)
 want("Navigate  ›", "normal screen after the map stops"); shot("liveoff")
+# An iPhone in ZLink: the card says so, and Android Auto's card is not mixed in.
+adb("shell", "am", "force-stop", "test.nonda.fakecar"); start(); time.sleep(3)
+adb("shell", "am broadcast -a com.zjinnova.zlink -p " + PKG + " --es status CONNECTED --es phoneMode carplay_wireless"); time.sleep(3)
+want("iPhone", "iPhone card"); want("CarPlay is connected. Tap to open", "iPhone connected"); want("Open CarPlay", "Navigate goes to CarPlay"); shot("iphone")
+adb("shell", "am broadcast -a com.zjinnova.zlink -p " + PKG + " --es status DISCONNECT --es phoneMode carplay_wireless"); time.sleep(3)
+if "Open CarPlay" in texts(): fails.append("iPhone card stayed after disconnecting")
 # Back and Home as the default home screen; pop-ups in night colours.
 adb("shell", "cmd", "package", "set-home-activity", PKG + "/" + CLS + ".MainActivity")
 start(); adb("shell", "input", "keyevent", "BACK"); time.sleep(2); want("Malibu Drive", "Back at home")
