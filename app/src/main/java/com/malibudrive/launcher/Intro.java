@@ -23,6 +23,14 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
     private static boolean checked;
     private static long offSince;
     private static long wokeAt = -1;
+    /** Time spent fully asleep since the radio booted; it grows only while the car is off. */
+    private static long slept = -1;
+    private static boolean showing;
+    private static Runnable after;
+
+    /** Runs now, or as soon as the clip has left the screen. */
+    static void then(Runnable r) { if (showing) after = r; else r.run(); }
+    static boolean showing() { return showing; }
     private MediaPlayer player;
     private boolean leaving;
 
@@ -35,7 +43,10 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
 
     /** True once per start of the car. */
     static boolean due(Activity a, SharedPreferences prefs) {
-        boolean woke = wokeAt >= 0 && SystemClock.elapsedRealtime() - wokeAt < 20_000;
+        long asleep = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+        boolean woke = wokeAt >= 0 && SystemClock.elapsedRealtime() - wokeAt < 20_000
+                || slept >= 0 && asleep - slept > ASLEEP;
+        slept = asleep;
         wokeAt = -1;
         int boot = Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
         boolean started = !checked && boot != prefs.getInt("intro_boot", -1);
@@ -44,11 +55,14 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
         return (woke || started) && prefs.getBoolean("intro", true);
     }
 
+    /** Laid over the whole window, so a press of Home underneath does not cut it short. */
     static void play(Activity a) {
+        if (showing) return;
         try (AssetFileDescriptor clip = a.getAssets().openFd("intro.mp4")) {
             if (clip.getLength() < 1000) return;
         } catch (IOException missing) { return; }
-        a.addContentView(new Intro(a), new FrameLayout.LayoutParams(-1, -1));
+        showing = true;
+        ((ViewGroup) a.getWindow().getDecorView()).addView(new Intro(a), new FrameLayout.LayoutParams(-1, -1));
     }
 
     private Intro(Activity a) {
@@ -91,6 +105,10 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
         leaving = true;
         if (player != null) player.release();
         player = null;
+        showing = false;
+        Runnable next = after;
+        after = null;
+        if (next != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(next);
     }
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) {}

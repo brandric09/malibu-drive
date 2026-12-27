@@ -32,6 +32,7 @@ final class Covers {
     /** When a song may be looked up again. */
     private static final Map<String, Long> WAIT = new HashMap<>();
     private static volatile String latest = "";
+    private static int misses;   // in a row without internet: ask less and less often
 
     /** The cover if it is at hand; otherwise looks for it and runs onFound when it arrives. */
     static Bitmap get(Context context, String title, String artist, Runnable onFound) {
@@ -97,9 +98,9 @@ final class Covers {
             open--;
             trouble |= failed;
             if (done) return;
-            if (cover != null) { done = true; READY.put(key, cover); onFound.run(); }
+            if (cover != null) { done = true; misses = 0; READY.put(key, cover); onFound.run(); }
             // Both know no such song: do not ask again. No internet: soon.
-            else if (open == 0) WAIT.put(key, trouble ? SystemClock.elapsedRealtime() + 8_000 : Long.MAX_VALUE);
+            else if (open == 0) WAIT.put(key, trouble ? SystemClock.elapsedRealtime() + Math.min(60_000, 6_000L << Math.min(4, misses++)) : Long.MAX_VALUE);
         }
     }
 

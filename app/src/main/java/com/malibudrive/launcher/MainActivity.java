@@ -138,7 +138,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private final android.content.BroadcastReceiver screenPower = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent i) {
             Intro.screen(Intent.ACTION_SCREEN_ON.equals(i.getAction()));
-            if (resumed && Intro.due(MainActivity.this, prefs)) Intro.play(MainActivity.this);
+            if (!resumed) return;
+            maybeUpdateTheme();
+            if (Intro.due(MainActivity.this, prefs)) Intro.play(MainActivity.this);
         }
     };
 
@@ -182,11 +184,16 @@ public final class MainActivity extends Activity implements SensorEventListener 
         watchMusic();
         MediaAccess.onAlert = this::showAlert;
         MediaAccess.onNav = this::showRoute;
-        MediaAccess.onSong = this::showSong;
+        MediaAccess.onSong = () -> {
+            // The phone's song wins over an idle player of the radio itself.
+            try { if (sessions != null && !headunitRunning()) { pickPlayer(sessions.getActiveSessions(mediaAccess())); return; } }
+            catch (SecurityException e) { /* access was just withdrawn */ }
+            showSong();
+        };
         showRoute();
         showAlert();
         if (Intro.due(this, prefs)) Intro.play(this);
-        offerOldRemoval();
+        Intro.then(() -> { if (resumed) offerOldRemoval(); });
     }
 
     @Override protected void onPause() {
@@ -219,7 +226,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (openDialog != null && openDialog.isShowing()) openDialog.cancel();
-        showHome();
+        // Already there: nothing to draw again, so nothing flickers.
+        if (!showingSettings && !showingApps && lastDay != null && lastDay == isDay()) closePlayer(); else showHome();
     }
 
     @Override public void onBackPressed() {
@@ -323,7 +331,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (showingApps) return;
         boolean day = isDay();
         if (lastDay == null || lastDay != day) {
+            boolean big = bigPlayer != null;
             if (showingSettings) showSettings(); else showHome();
+            if (big) openPlayer();
         }
     }
 
@@ -483,7 +493,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigation.setContentDescription("Navigation shortcut. Opens your chosen maps app.");
         navigation.setOnClickListener(v -> {
             // No internet, but the phone has a map: say how to show it.
-            if (needsSetup() || streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
+            if (needsSetup()) {
+                // A few times only: then Navigate opens the phone's maps again.
+                prefs.edit().putInt("setup_taps", prefs.getInt("setup_taps", 0) + 1).apply();
+                directionsHelp();
+                return;
+            }
+            if (streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
             if (!phoneOn() && streets.blank() && openOffline()) return;
             // While the phone is connected, its own map is the maps app.
             if (phoneOn() && launchPackage(HeadunitRoute.PACKAGE)) return;
@@ -571,15 +587,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
         return player != null && HeadunitRoute.PACKAGE.equals(player.getPackageName());
     }
 
+    /** Open Headunit is there, even while another player is on the card. */
+    private boolean headunitThere;
+
     /** Asks Open Headunit whether a phone is really connected, while its card is on the home screen. */
     private final Runnable askHeadunit = new Runnable() {
         @Override public void run() {
             handler.removeCallbacks(this);
             if (!resumed) return;
             handler.postDelayed(this, 4000);
-            if (!headunitRunning()) return;
-            if (songFromNotice && soundOn != sound()) showSong();
-            if (coverless) showSong();
+            if (coverless || songFromNotice && soundOn != sound()) showSong();
+            if (!headunitThere) return;
             offerDirections();
             Intent ask = new Intent("com.andrerinas.openheadunit.ACTION_QUERY_STATE")
                     .setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.automation.AutomationReceiver");
@@ -588,7 +606,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                     Boolean now = HeadunitRoute.connected(getResultData());
                     if (now == null || now.equals(headunitConnected)) return;
                     headunitConnected = now;
-                    if (now) headunitReason = "";
+                    if (now) headunitReason = ""; else endRoute();
                     if (resumed) showSong();
                 }
             }, handler, -1, null, null);
@@ -602,14 +620,23 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (r != null && here != null) RouteLine.update(r.destination, r.metersLeft, here.getLatitude(), here.getLongitude());
     }
 
-    private boolean phoneOn() { return Boolean.TRUE.equals(headunitConnected) && headunitRunning(); }
+    private boolean phoneOn() { return Boolean.TRUE.equals(headunitConnected) && headunitThere; }
+
+    /** Android Auto is gone, so its last directions are too. */
+    private void endRoute() {
+        if (MediaAccess.route == null) return;
+        MediaAccess.route = null;
+        RouteLine.clear();
+        if (resumed) showRoute();
+    }
 
     private boolean setupOffered;
 
     /** Android Auto shares directions only with an app chosen in its settings. Asked once, standing still. */
     private void offerDirections() {
         if (setupOffered || prefs.getBoolean("directions_seen", false) && prefs.getBoolean("live_seen", false) || prefs.getInt("directions_asked", 0) >= 2
-                || StreetMap.speed > 1 || !Boolean.TRUE.equals(headunitConnected) || !headunitRunning()
+                || StreetMap.speed > 1 || !phoneOn()
+                || Intro.showing() || bigPlayer != null || showingSettings || showingApps
                 || openDialog != null && openDialog.isShowing()) return;
         setupOffered = true;
         prefs.edit().putInt("directions_asked", prefs.getInt("directions_asked", 0) + 1).apply();
@@ -618,7 +645,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     /** Android Auto is on, but neither its map nor its directions have ever reached this app. */
     private boolean needsSetup() {
-        return phoneOn() && MediaAccess.route == null && !(liveMap != null && liveMap.isLive())
+        return phoneOn() && prefs.getInt("setup_taps", 0) < 4 && MediaAccess.route == null && !(liveMap != null && liveMap.isLive())
                 && !prefs.getBoolean("directions_seen", false) && !prefs.getBoolean("live_seen", false);
     }
 
@@ -845,7 +872,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -866,7 +893,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 .setNegativeButton("Not now", null).show();
     }
 
-    private void removeOld() { if (oldInstalled()) openPackageScreen(Intent.ACTION_DELETE, oldVersion()); }
+    private void removeOld() {
+        String old = oldVersion();
+        if (old == null) return;
+        oldOffered = false;   // on return, offer the next one if there are several
+        openPackageScreen(Intent.ACTION_DELETE, old);
+    }
 
     private void openPackageScreen(String action, String name) {
         try { startActivity(new Intent(action, android.net.Uri.fromParts("package", name, null))); }
@@ -891,6 +923,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         sessions = null;
         if (player != null) player.unregisterCallback(playerCallback);
         player = null;
+        headunitThere = false;
     }
 
     private void pickPlayer(List<MediaController> found) {
@@ -900,6 +933,13 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (state != null && state.getState() == PlaybackState.STATE_PLAYING) { best = c; break; }
             if (best == null) best = c;
         }
+        // Some radios' own player claims to play all day. A song from the phone comes first.
+        headunitThere = false;
+        if (found != null) for (MediaController c : found) if (HeadunitRoute.PACKAGE.equals(c.getPackageName())) {
+            headunitThere = true;
+            if (MediaAccess.songName != null && MediaAccess.songPlaying) best = c;
+        }
+        if (!headunitThere && sessions != null) endRoute();
         followPlayer(best);
     }
 
@@ -1273,7 +1313,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 1.6",
+            setting(page, "Uninstall Malibu Drive", "This is version 1.7",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
@@ -1295,7 +1335,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
         } else if (settingsTab == 1) {
             section(page, "SHORTCUTS");
             shortcutSetting(page, "Navigation", "navigation");
-            shortcutSetting(page, "Music", "music");
             shortcutSetting(page, "Radio", "radio");
             shortcutSetting(page, "Phone", "phone");
             shortcutSetting(page, "Android Auto button", "android_auto");
@@ -1408,6 +1447,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         pickApp("All apps", null, true);
     }
 
+    /** Drawn once per start of the launcher. */
+    private static final android.util.LruCache<ComponentName, Drawable> ICONS = new android.util.LruCache<>(150);
+
     private static final class AppEntry {
         final String label;
         final ComponentName component;
@@ -1489,10 +1531,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
             @Override public View getView(int i, View old, ViewGroup parent) {
                 TextView cell = old instanceof TextView ? (TextView) old : button("", false);
                 AppEntry app = entries.get(i);
+                if (app.icon == null) app.icon = ICONS.get(app.component);
                 if (app.icon == null) {
                     Drawable own = app.info.loadIcon(getPackageManager());
                     if (own != null) app.icon = new android.graphics.drawable.BitmapDrawable(getResources(), AppIcon.of(own, dp(84)));
-                    if (app.icon != null) app.icon.setBounds(0, 0, dp(84), dp(84));
+                    if (app.icon != null) { app.icon.setBounds(0, 0, dp(84), dp(84)); ICONS.put(app.component, app.icon); }
                 }
                 cell.setText(app.label);
                 cell.setTextSize(16);
@@ -1628,7 +1671,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
         super.onRequestPermissionsResult(requestCode, permissions, grants);
         if (requestCode == REQ_LOCATION) {
             if (outside.allowed()) { if (resumed) { outside.stop(); outside.start(); } }
-            else toast("Allow location to see your town and weather.");
+            else if (grants.length > 0 && !shouldShowRequestPermissionRationale("android.permission.ACCESS_FINE_LOCATION")) {
+                // Android no longer asks after two refusals; only its own page can turn it on.
+                toast("Tap Permissions, then Location, then Allow.");
+                openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName());
+            } else toast("Allow location to see your town and weather.");
             showOutside();
         }
         if (requestCode == REQ_BLUETOOTH) {

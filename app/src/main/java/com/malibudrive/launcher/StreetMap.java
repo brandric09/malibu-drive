@@ -94,19 +94,29 @@ final class StreetMap extends View {
         invalidate();
     }
 
+    /** Where the direction was last worked out from. */
+    private static double fromHereLat = Double.NaN, fromHereLon;
+
     void moveTo(Location l) {
+        speed = l.hasSpeed() ? l.getSpeed() : 0;
+        // Parked, the position only trembles; redrawing for that would keep the radio busy.
+        if (exact && speed < 0.7f && !Double.isNaN(lat)
+                && Outside.miles(lat, lon, l.getLatitude(), l.getLongitude()) * 1609.344 < Math.max(3, Math.min(10, l.getAccuracy() / 2))) return;
         double[] now = place();
         float turned = heading();
-        double oldLat = lat, oldLon = lon, step = Double.isNaN(lat) ? 0 : Outside.miles(lat, lon, l.getLatitude(), l.getLongitude()) * 1609.344;
         boolean first = Double.isNaN(lat) || Outside.miles(lat, lon, l.getLatitude(), l.getLongitude()) > 0.5;
         lat = l.getLatitude(); lon = l.getLongitude();
         fromLat = first ? lat : now[0]; fromLon = first ? lon : now[1];
         movedAt = SystemClock.uptimeMillis();
         exact = !l.hasAccuracy() || l.getAccuracy() < 200;
-        speed = l.hasSpeed() ? l.getSpeed() : 0;
         // Standing still, a position wanders and says nothing about direction.
         if (l.hasBearing() && speed > 1.5f) bearing = l.getBearing();
-        else if (!first && exact && step > 12 && step > l.getAccuracy()) bearing = direction(oldLat, oldLon, lat, lon);
+        else if (exact) {
+            // Measured over some distance, so it also works with a new position every second.
+            double gone = Double.isNaN(fromHereLat) || first ? -1 : Outside.miles(fromHereLat, fromHereLon, lat, lon) * 1609.344;
+            if (gone > 12 && gone > l.getAccuracy()) bearing = direction(fromHereLat, fromHereLon, lat, lon);
+            if (gone < 0 || gone > 12 && gone > l.getAccuracy()) { fromHereLat = lat; fromHereLon = lon; }
+        }
         fromBearing = Float.isNaN(turned) ? bearing : turned;
         if (speed > 22) zoom = 15; else if (speed < 17) zoom = 16;   // see further ahead on highways
         invalidate();

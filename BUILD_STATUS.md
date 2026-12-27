@@ -245,3 +245,7 @@ NOT VERIFIED ON THE RADIO: anything after 1.2. OPEN: phone's own map and directi
 
 ## Checkpoint 2026-12-26 19:20 CST: 1.6
 Start-up clip replaced with the video the owner supplied (3 s, fitted to 1024x600). Nothing else changed since 1.5.
+
+## Checkpoint 2026-12-26 20:20 CST: 1.7, full audit
+FIXED: an idle radio player could hide the phone's song; old directions could outlive Android Auto; the map redrew while parked and speed could stay stale; Home rebuilt the whole screen and cut the start-up clip; pop-ups could cover the clip or appear in Settings; only one old version offered per start; dead "Music" setting; icons redrawn on every opening; cover look-ups without internet never slowed down; refusing location twice was a dead end; clip now also detects deep sleep.
+ADDED TESTS: Home during the clip, two players at once, 40 redraws with a memory limit, 4500 random touches.

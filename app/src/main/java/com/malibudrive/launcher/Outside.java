@@ -137,7 +137,7 @@ final class Outside implements LocationListener {
                     Location l = manager.getLastKnownLocation(p);
                     if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
                     boolean gps = LocationManager.GPS_PROVIDER.equals(p);
-                    manager.requestLocationUpdates(p, gps ? 1_000 : 30_000, gps ? 4 : 50, this, Looper.getMainLooper());
+                    manager.requestLocationUpdates(p, gps ? 1_000 : 30_000, gps ? 0 : 50, this, Looper.getMainLooper());
                 }
                 if (best != null) onLocationChanged(best);
             } catch (SecurityException | IllegalArgumentException e) { /* withdrawn, or no such source */ }

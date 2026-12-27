@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home8"
+PKG = "com.malibudrive.home9"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -47,7 +47,16 @@ def shot(name):
     print("SHOT", name, base64.b64encode(out.getvalue()).decode())
 # Run every check with song-name access switched on, as the owner will have it.
 adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
-adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(1.2); shot("intro1"); time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
+adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(1.2); shot("intro1")
+adb("shell", "am", "start", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(.3)   # Home pressed while it plays
+def peek():
+    import io
+    from PIL import Image
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
+    return Image.open(io.BytesIO(raw)).convert("RGB").getpixel((800, 100))
+q = peek(); print("INTRO after Home", q)
+if q[2] - q[0] > 60: fails.append(f"Home cut the start-up clip short: {q}")
+time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
 start(); print("HOME", focus(), texts()); shot("home")
 start(); tap("All apps"); shot("apps")
 def first_name():
@@ -184,6 +193,10 @@ adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "late", "true"); time.sleep(1)
 start(); time.sleep(3); want("Late Cover Song", "song with a late cover"); time.sleep(12); q = pixels().getpixel((640, 120)); print("LATE", q); shot("late")
 if not (q[0] > 180 and q[2] < 110): fails.append(f"the phone's later cover was ignored: {q}")
+# The radio's own player says it is playing too: the phone's song must stay on the card.
+adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(2)
+start(); time.sleep(5); want("Late Cover Song", "phone's song beats the radio's own player"); shot("twoplayers")
+adb("shell", "am", "force-stop", "test.nonda.fakecar")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "bare", "true"); time.sleep(3)
 start(); time.sleep(12); want("Hurricane Chris", "bare song"); want("Ⅱ", "heard music counts as playing"); shot("bare")
@@ -262,6 +275,23 @@ if OLD in adb("shell", "pm", "list", "packages", OLD): fails.append("old version
 start()
 if "Remove the old Malibu Drive?" in texts(): fails.append("still offers removal")
 want("Malibu Drive", "home after removal")
+# Hard use: many redraws, then thousands of random touches. Memory must not grow and nothing may crash.
+def pss():
+    adb("shell", "am", "send-trim-memory", PKG, "RUNNING_CRITICAL"); time.sleep(2)
+    m = re.search(r"TOTAL(?: PSS:)?\s+(\d+)", adb("shell", "dumpsys", "meminfo", PKG)); return int(m[1]) // 1024 if m else 0
+def ticks():
+    p = adb("shell", "pidof", PKG).split(); f = adb("shell", "cat", f"/proc/{p[0]}/stat").rsplit(")", 1)[-1].split() if p else [0] * 20
+    return int(f[11]) + int(f[12])
+a = ticks(); time.sleep(20); print("IDLE CPU %", (ticks() - a) / 20)
+before = pss()
+for k in range(40): adb("shell", "input", "tap", "770", "35"); time.sleep(.35)
+after = pss(); print("MEMORY MB", before, after)
+if after - before > 60: fails.append(f"memory grows with use: {before} to {after} MB")
+for seed in ("7", "21", "63"):
+    out = adb("shell", "monkey", "-p", PKG, "-s", seed, "--throttle", "15", "--pct-syskeys", "0", "--ignore-security-exceptions", "1500")
+    print("MONKEY", seed, out.strip().splitlines()[-1:])
+    if "Monkey aborted" in out or "CRASH" in out: fails.append("random touches: " + out[-600:])
+start(); want("Malibu Drive", "home after hard use")
 log = adb("logcat", "-d")
 trace = [l for l in log.splitlines() if " E AndroidRuntime" in l]
 if trace: print("TRACE\n" + "\n".join(l[19:] for l in trace[:40]))
