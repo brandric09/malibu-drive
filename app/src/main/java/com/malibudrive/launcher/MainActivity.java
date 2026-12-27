@@ -159,6 +159,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                         i.getStringExtra("action_text"), i.getIntExtra("distance_meters", -1), i.getStringExtra("road"),
                         i.getStringExtra("estimated_arrival"), i.getLongExtra("total_time_seconds", -1),
                         i.getIntExtra("total_distance_meters", -1), i.getStringExtra("destination"));
+                MediaAccess.routeAt = SystemClock.elapsedRealtime();
                 if (!prefs.getBoolean("directions_seen", false)) prefs.edit().putBoolean("directions_seen", true).apply();
                 if (MediaAccess.route == null) RouteLine.clear(); else planRoute();
             }
@@ -597,7 +598,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (!resumed) return;
             handler.postDelayed(this, 4000);
             if (coverless || songFromNotice && soundOn != sound()) showSong();
-            if (!headunitThere) return;
+            if (!headunitThere) {
+                // It may share directions without a media card, so only silence ends them.
+                if (sessions != null && SystemClock.elapsedRealtime() - MediaAccess.routeAt > 120_000) endRoute();
+                return;
+            }
             offerDirections();
             Intent ask = new Intent("com.andrerinas.openheadunit.ACTION_QUERY_STATE")
                     .setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.automation.AutomationReceiver");
@@ -939,7 +944,6 @@ public final class MainActivity extends Activity implements SensorEventListener 
             headunitThere = true;
             if (MediaAccess.songName != null && MediaAccess.songPlaying) best = c;
         }
-        if (!headunitThere && sessions != null) endRoute();
         followPlayer(best);
     }
 

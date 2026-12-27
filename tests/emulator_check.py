@@ -284,9 +284,11 @@ def ticks():
     return int(f[11]) + int(f[12])
 a = ticks(); time.sleep(20); print("IDLE CPU %", (ticks() - a) / 20)
 before = pss()
-for k in range(40): adb("shell", "input", "tap", "770", "35"); time.sleep(.35)
-after = pss(); print("MEMORY MB", before, after)
-if after - before > 60: fails.append(f"memory grows with use: {before} to {after} MB")
+def redraw():
+    for k in range(40): adb("shell", "input", "tap", "770", "35"); time.sleep(.35)
+    return pss()
+warm, half, after = redraw(), redraw(), redraw(); print("MEMORY MB", before, warm, half, after)
+if after - warm > 15: fails.append(f"memory grows with use: {before} to {after} MB")
 for seed in ("7", "21", "63"):
     out = adb("shell", "monkey", "-p", PKG, "-s", seed, "--throttle", "15", "--pct-syskeys", "0", "--ignore-security-exceptions", "1500")
     print("MONKEY", seed, out.strip().splitlines()[-1:])

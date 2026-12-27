@@ -31,6 +31,8 @@ public final class MediaAccess extends NotificationListenerService {
     static String navTitle, navText;
     /** Android Auto directions shared by Open Headunit; null when there is no route. */
     static HeadunitRoute route;
+    /** When the last direction arrived. */
+    static long routeAt;
     static Runnable onNav;
     /** The phone's song from Open Headunit's notification; songName is null when there is none. */
     static String songName, songBy, songTimes;
