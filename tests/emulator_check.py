@@ -47,8 +47,8 @@ def shot(name):
     print("SHOT", name, base64.b64encode(out.getvalue()).decode())
 # Run every check with song-name access switched on, as the owner will have it.
 adb("shell", "cmd", "notification", "allow_listener", PKG + "/" + CLS + ".MediaAccess")
-adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(1.2); shot("intro1")
-adb("shell", "am", "start", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(.3)   # Home pressed while it plays
+adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(.3)
+adb("shell", "am", "start", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(.5)   # Home pressed while it plays
 def peek():
     import io
     from PIL import Image
@@ -56,7 +56,7 @@ def peek():
     return Image.open(io.BytesIO(raw)).convert("RGB").getpixel((800, 100))
 q = peek(); print("INTRO after Home", q)
 if q[2] - q[0] > 60: fails.append(f"Home cut the start-up clip short: {q}")
-time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
+shot("intro1"); time.sleep(.6); shot("intro2"); time.sleep(4); shot("introdone")
 start(); print("HOME", focus(), texts()); shot("home")
 start(); tap("All apps"); shot("apps")
 def first_name():
