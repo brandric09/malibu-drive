@@ -258,3 +258,5 @@ CHANGES: no own bars over the phone's map; wider map card, whole picture shown; 
 OWNER ASKED: work with an iPhone through ZLink too. FOUND (public projects and issue reports): ZLink broadcasts com.zjinnova.zlink with status and phoneMode; its media session has been reported empty, with no song, picture or notification, and no shared map.
 CHANGES: with CarPlay on, the card shows the iPhone, its buttons go to ZLink, and card and Navigate open CarPlay; Android Auto stays separate and goes first. If this radio's ZLink does share a song, the card shows it by itself.
 NOT VERIFIED ON THE RADIO: whether its ZLink sends these messages.
+
+TESTED AND RELEASED 1.9 (12-27): run 52135515339 success, 39 tests, emulator PASS incl. iPhone card on/off, memory 22/35/35/32 MB, sha256 b9093157…, com.malibudrive.home11. NOT INSTALLED ON THE RADIO YET. NEXT: owner installs, sends one photo with the iPhone connected and one with Android Auto and hotspot off.
