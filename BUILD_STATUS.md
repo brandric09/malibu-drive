@@ -242,3 +242,6 @@ KNOWN: street names turn with the map and can be upside down. A GitHub secret ca
 OWNER: 1.2 on the radio shows heading-up map, real cover, moving time. Asked for faster covers taken from Android Auto, tidier All apps, offline GPS, a start-up clip of his own car. Rejected two clips (generic car; flat cut-out).
 CHANGES SINCE 1.2: later cover from the phone is no longer ignored; two cover sources at once; same-shape icons; Offline GPS opens HERE WeGo; "Show my route" setup and a check of what the phone sends; start-up clip made from the owner's photos (photos themselves are not in this public repo).
 NOT VERIFIED ON THE RADIO: anything after 1.2. OPEN: phone's own map and directions need two switches in Open Headunit.
+
+## Checkpoint 2026-12-26 19:20 CST: 1.6
+Start-up clip replaced with the video the owner supplied (3 s, fitted to 1024x600). Nothing else changed since 1.5.

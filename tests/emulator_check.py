@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home7"
+PKG = "com.malibudrive.home8"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
