@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home9"
+PKG = "com.malibudrive.home10"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -191,8 +191,13 @@ adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.non
 start(); time.sleep(6); tap("Later"); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "late", "true"); time.sleep(1)
-start(); time.sleep(3); want("Late Cover Song", "song with a late cover"); time.sleep(12); q = pixels().getpixel((640, 120)); print("LATE", q); shot("late")
+start(); time.sleep(3); want("Late Cover Song", "song with a late cover"); time.sleep(15); q = pixels().getpixel((640, 120)); print("LATE", q); shot("late")
 if not (q[0] > 180 and q[2] < 110): fails.append(f"the phone's later cover was ignored: {q}")
+# Connected: the dock button and the map both go straight to the running Android Auto screen.
+tap("Android Auto"); f = focus(); print("AA BUTTON", f)
+if "AapProjectionActivity" not in f: fails.append("Android Auto button did not open it directly: " + f)
+start(); time.sleep(5); tap("Later"); adb("shell", "input", "tap", "300", "250"); time.sleep(3); f = focus(); print("AA MAP", f, texts()[:6])
+if "AapProjectionActivity" not in f and "Show your route here" not in texts(): fails.append("map did not open Android Auto: " + f)
 # The radio's own player says it is playing too: the phone's song must stay on the card.
 adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(2)
 start(); time.sleep(5); want("Late Cover Song", "phone's song beats the radio's own player"); shot("twoplayers")
@@ -237,7 +242,8 @@ start(); time.sleep(8); p = card_pixel(); print("LIVE", p, texts()); shot("live"
 if not (p[0] > 180 and p[1] < 110 and p[2] > 120): fails.append(f"live map not drawn: {p}")
 if "Navigate  ›" in texts(): fails.append("live map should hide the placeholder button")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr'"); time.sleep(2)
-want("0.3 mi", "turn on live map"); want("Turn left onto Red Bud Dr", "road on live map"); shot("turnmap")
+shot("turnmap")
+if "0.3 mi" in texts() or "Turn left onto Red Bud Dr" in texts(): fails.append("directions shown twice on the phone's own map")
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")

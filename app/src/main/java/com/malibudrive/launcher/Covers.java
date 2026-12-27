@@ -79,7 +79,7 @@ final class Covers {
             Bitmap found = null;
             boolean failed = false;
             try {
-                String words = URLEncoder.encode(plain(title) + " " + artist, "UTF-8");
+                String words = URLEncoder.encode(words(title, artist), "UTF-8");
                 String reply = new String(Net.get(second ? "https://api.deezer.com/search?limit=8&q=" + words
                         : "https://itunes.apple.com/search?media=music&entity=song&country=US&limit=8&term=" + words, 512 * 1024), "UTF-8");
                 String address = second ? pickDeezer(reply, title, artist) : pick(reply, title, artist);
@@ -164,6 +164,12 @@ final class Covers {
             return art.replace("100x100bb", "400x400bb");
         }
         return null;
+    }
+
+    /** What to search for: a long list of guests finds nothing, so only the first artist. */
+    static String words(String title, String artist) {
+        String song = title.replaceAll("(?i)\\s*[(\\[](feat|ft|with)\\b[^)\\]]*[)\\]]", " ").replaceAll("[()\\[\\]]", " ");
+        return (song + " " + artist.split("(?i),|\\s&\\s|\\sfeat|\\sft\\.|\\sx\\s")[0]).trim().replaceAll("\\s+", " ");
     }
 
     /** Without "(feat. ...)", "[Remastered]" and the like. */

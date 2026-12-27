@@ -350,6 +350,12 @@ public class LauncherUiTest {
         assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
     }
 
+    @Test public void coverSearchUsesTheFirstArtist() {
+        assertEquals("Do It Remix Gucci Mane", Covers.words("Do It (Remix)", "Gucci Mane, Yo Gotti, Nelly & Travis Porter"));
+        assertEquals("No Mediocre T.I.", Covers.words("No Mediocre (feat. Iggy Azalea)", "T.I."));
+        assertEquals("Head toward US-59 N", HeadunitRoute.of(1, 3, "Depart", -1, "toward US-59 N", "", 600, 5000, "").road);
+    }
+
     @Test public void mapTurnsTheShortWay() {
         assertEquals(180, StreetMap.direction(37.01, -94.7, 37.0, -94.7), 0.01);
         assertEquals(90, StreetMap.direction(37, -94.71, 37, -94.7), 0.01);

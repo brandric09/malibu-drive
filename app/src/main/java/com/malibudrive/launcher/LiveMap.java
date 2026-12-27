@@ -74,12 +74,17 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         return true;
     }
 
-    /** Fills the card and trims the edges instead of stretching the map. */
+    /**
+     * Fills the card. The phone draws its directions right to the edges, so a little stretch, too
+     * little to notice, comes before trimming anything.
+     */
     private void fit() {
         if (getWidth() == 0 || getHeight() == 0) return;
         float card = (float) getWidth() / getHeight(), video = (float) videoWidth / videoHeight;
         Matrix m = new Matrix();
-        m.setScale(card > video ? 1 : video / card, card > video ? card / video : 1, getWidth() / 2f, getHeight() / 2f);
+        float over = card > video ? card / video : video / card, trim = Math.max(1, over / 1.09f);
+        // The view already stretches the picture to its own shape; only the trimmed part is scaled up.
+        m.setScale(card > video ? 1 : trim, card > video ? trim : 1, getWidth() / 2f, getHeight() / 2f);
         setTransform(m);
     }
 

@@ -249,3 +249,7 @@ Start-up clip replaced with the video the owner supplied (3 s, fitted to 1024x60
 ## Checkpoint 2026-12-26 20:20 CST: 1.7, full audit
 FIXED: an idle radio player could hide the phone's song; old directions could outlive Android Auto; the map redrew while parked and speed could stay stale; Home rebuilt the whole screen and cut the start-up clip; pop-ups could cover the clip or appear in Settings; only one old version offered per start; dead "Music" setting; icons redrawn on every opening; cover look-ups without internet never slowed down; refusing location twice was a dead end; clip now also detects deep sleep.
 ADDED TESTS: Home during the clip, two players at once, 40 redraws with a memory limit, 4500 random touches.
+
+## Checkpoint 2026-12-27 10:00 CST: 1.8
+OWNER PHOTOS (1.7): THE PHONE'S OWN GOOGLE MAP AND SHARED DIRECTIONS NOW WORK ON THE RADIO. Our turn and arrival bars sat on top of the phone's own; the sides of its picture were cut; no song picture with the hotspot off; tapping the map did not go straight to Android Auto.
+CHANGES: no own bars over the phone's map; wider map card, whole picture shown; map and dock button open the running projection screen directly; a song sent again without its picture keeps the good one; the card says what picture the phone sent when there is none; cover search uses the first artist.

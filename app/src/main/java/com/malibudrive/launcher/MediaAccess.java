@@ -63,10 +63,13 @@ public final class MediaAccess extends NotificationListenerService {
         songTimes = times == null ? null : times.toString();
         android.os.Parcelable full = n.extras.getParcelable(Notification.EXTRA_PICTURE);
         android.graphics.Bitmap cover = full instanceof android.graphics.Bitmap ? (android.graphics.Bitmap) full : null;
+        // The phone may send the same song again without its picture: the good one stays.
+        boolean kept = Covers.blank(cover) && name.equals(songName) && artist.equals(songBy) && songCover != null;
+        if (kept) cover = songCover;
         boolean same = name.equals(songName) && artist.equals(songBy) && playing == songPlaying
                 && Covers.mark(cover) == songMark;   // a better picture may follow the first one
         songMark = Covers.mark(cover);
-        if (!same) sent = cover == null ? "none" : cover.getWidth() + " x " + cover.getHeight() + (Covers.blank(cover) ? ", empty" : ", good");
+        if (!same && !kept) sent = cover == null ? "none" : cover.getWidth() + " x " + cover.getHeight() + (Covers.blank(cover) ? ", empty" : ", good");
         if (!same && Covers.blank(cover)) {
             cover = null;
             // Looked up now, so it is ready when the home screen comes back.

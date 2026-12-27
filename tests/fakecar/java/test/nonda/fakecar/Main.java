@@ -23,12 +23,13 @@ public final class Main extends Activity {
                 first.eraseColor(0xFF000000);
                 PendingIntent no = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);
                 android.os.Handler later = new android.os.Handler(getMainLooper());
-                for (int i = 0; i < 2; i++) {
+                for (int i = 0; i < 3; i++) {
                     if (i == 1) { first = first.copy(android.graphics.Bitmap.Config.ARGB_8888, true); paintCover(first, 0xFFF0C020, 0xFFE02060); }
                     Notification note = new Notification.Builder(this, "media_v2").setSmallIcon(android.R.drawable.ic_media_play)
                             .setContentTitle("Late Cover Song").setContentText("Nobody Known 77").setSubText("00:10 / 03:00").setOngoing(true)
-                            .setStyle(new Notification.BigPictureStyle().bigPicture(first)).addAction(0, "Previous", no).addAction(0, "Pause", no).addAction(0, "Next", no).build();
-                    later.postDelayed(() -> m.notify(2, note), i * 9000);
+                            // The third one is the same song without its picture, as phones also do.
+                            .setStyle(i == 2 ? null : new Notification.BigPictureStyle().bigPicture(first)).addAction(0, "Previous", no).addAction(0, "Pause", no).addAction(0, "Next", no).build();
+                    later.postDelayed(() -> m.notify(2, note), i * 6000);
                 }
             }
             PendingIntent none = PendingIntent.getBroadcast(this, 1, new android.content.Intent("x"), PendingIntent.FLAG_IMMUTABLE);

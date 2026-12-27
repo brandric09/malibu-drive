@@ -82,7 +82,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private int bg, card, text, muted, border, accent, accentSoft;
 
     private ImageView songArt;
-    private TextView songTitle, songArtist, playButton;
+    private TextView songTitle, songArtist, playButton, coverNote;
     private boolean songKnown;
     private MediaSessionManager sessions;
     private MediaController player;
@@ -503,12 +503,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
             if (streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
             if (!phoneOn() && streets.blank() && openOffline()) return;
             // While the phone is connected, its own map is the maps app.
-            if (phoneOn() && launchPackage(HeadunitRoute.PACKAGE)) return;
-            if ((MediaAccess.route != null || liveMap.isLive()) && launchPackage(HeadunitRoute.PACKAGE)) return;
+            if ((phoneOn() || MediaAccess.route != null || liveMap.isLive()) && openAndroidAuto(v)) return;
             if (MediaAccess.navTitle == null || !launchPackage(MediaAccess.MAPS))
                 openShortcut("navigation", "Choose your navigation app");
         });
-        cards.addView(navigation, new LinearLayout.LayoutParams(0, -1, 1.35f));
+        cards.addView(navigation, new LinearLayout.LayoutParams(0, -1, 1.6f));
 
         // The cover fills the card; song, progress and buttons sit on its darkened lower half.
         FrameLayout music = new FrameLayout(this);
@@ -532,6 +531,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 new int[] {0x00000000, 0x00000000, 0x99000000, 0xD9000000}));
         music.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
+        coverNote = label("", 13, 0xCCFFFFFF, false);
+        FrameLayout.LayoutParams noteLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        noteLp.topMargin = dp(14);
+        music.addView(coverNote, noteLp);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(18), 0, dp(18), dp(12));
@@ -564,7 +567,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
         shortcuts.setPadding(dp(6), 0, dp(6), 0);
         root.addView(shortcuts, new LinearLayout.LayoutParams(-1, dp(114)));
         addShortcut(shortcuts, "Phone", "phone", "Choose your phone app", "phone");
-        addShortcut(shortcuts, "Android Auto", "android_auto", "Choose your Android Auto app", "connect");
+        addAction(shortcuts, "Android Auto", "connect", v -> {
+            // Connected: right to it. Otherwise Open Headunit's own page, where connecting starts.
+            if (phoneOn() && !prefs.contains("shortcut_android_auto") && openAndroidAuto(v)) return;
+            openShortcut("android_auto", "Choose your Android Auto app");
+        });
         addShortcut(shortcuts, "iPhone", "carplay", "Choose your CarPlay app", "iphone");
         addShortcut(shortcuts, "Radio", "radio", "Choose your radio app", "radio");
         addShortcut(shortcuts, "Camera", "camera", "Choose your camera app", "camera");
@@ -622,7 +629,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void planRoute() {
         HeadunitRoute r = MediaAccess.route;
-        if (r != null && here != null) RouteLine.update(r.destination, r.metersLeft, here.getLatitude(), here.getLongitude());
+        // The phone's own map already shows its road.
+        if (r != null && here != null && !(liveMap != null && liveMap.isLive())) RouteLine.update(r.destination, r.metersLeft, here.getLatitude(), here.getLongitude());
     }
 
     private boolean phoneOn() { return Boolean.TRUE.equals(headunitConnected) && headunitThere; }
@@ -633,6 +641,20 @@ public final class MainActivity extends Activity implements SensorEventListener 
         MediaAccess.route = null;
         RouteLine.clear();
         if (resumed) showRoute();
+    }
+
+    /** Straight to the running Android Auto screen, growing out of what was touched. */
+    private boolean openAndroidAuto(View from) {
+        android.os.Bundle grow = android.app.ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle();
+        if (phoneOn()) try {
+            startActivity(new Intent().setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.aap.AapProjectionActivity")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), grow);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) { /* another version: through its front door */ }
+        Intent i = getPackageManager().getLaunchIntentForPackage(HeadunitRoute.PACKAGE);
+        if (i == null) return false;
+        try { startActivity(i, grow); return true; }
+        catch (ActivityNotFoundException | SecurityException e) { return false; }
     }
 
     private boolean setupOffered;
@@ -745,7 +767,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (streets != null) streets.noInternetWords(phoneOn() ? "No internet. Tap to use your phone's map" : "The map needs internet");
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
         navShortcut.setVisibility(video || route != null ? View.GONE : View.VISIBLE);
-        boolean bars = live && route != null;
+        // The phone's map brings its own directions and arrival time.
+        boolean bars = live && !video && route != null;
         turnBar.setVisibility(bars ? View.VISIBLE : View.GONE);
         tripBar.setVisibility(bars && !route.summary.isEmpty() ? View.VISIBLE : View.GONE);
         if (streets != null) streets.route(route == null ? null : RouteLine.points);
@@ -877,7 +900,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -990,7 +1013,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (known && cover == null) cover = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
         // The notification may hold the cover when the media card does not.
         if (fromNotice || cover == null && title != null && title.equals(MediaAccess.songName)) cover = MediaAccess.songCover;
-        if (cover != null && !fromNotice && Covers.blank(cover) || standIn && !fromNotice) cover = null;
+        if (standIn && !fromNotice) cover = null;
+        if (cover != null && !fromNotice && Covers.blank(cover))
+            cover = title != null && title.equals(MediaAccess.songName) ? MediaAccess.songCover : null;
         songFromNotice = fromNotice;
         // Neither sent one: look it up by name.
         if (cover == null && real) cover = Covers.get(this, title, by, () -> { if (resumed) showSong(); });
@@ -1006,6 +1031,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             songArt.setImageDrawable(new LineIcon("music", 0xD9FFFFFF, dp(84)));
         }
         songKnown = known;
+        coverNote.setVisibility(coverless && fromNotice ? View.VISIBLE : View.GONE);
+        coverNote.setText("none".equals(MediaAccess.sent) ? "Your phone sent no picture" : "Your phone's picture: " + MediaAccess.sent);
         songTick.run();
         songTitle.setText(known ? title : "Your music");
         songArtist.setText(!known ? (songAccess() ? "Tap to open" : "Tap to turn on song names") : artist == null ? "" : artist);
@@ -1317,7 +1344,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 1.7",
+            setting(page, "Uninstall Malibu Drive", "This is version 1.8",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");

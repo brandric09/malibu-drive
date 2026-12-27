@@ -25,7 +25,8 @@ final class HeadunitRoute {
         String turn = empty(action) || event <= 0 ? "Continue" : action;
         if ((event >= 3 && event <= 10) && side == 1) turn += " left";
         if ((event >= 3 && event <= 10) && side == 2) turn += " right";
-        if (!empty(road)) turn += event == 19 ? ": " + road : " onto " + road;
+        if (event == 1) turn = "Head";
+        if (!empty(road)) turn += event == 19 ? ": " + road : road.trim().startsWith("toward") ? " " + road.trim() : " onto " + road;
         StringBuilder trip = new StringBuilder();
         if (!empty(arrival)) add(trip, "Arrive " + arrival);
         if (seconds >= 0) add(trip, time(seconds));
