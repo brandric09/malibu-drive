@@ -40,6 +40,7 @@ while time.time() - t0 < 100:
     got = sh(RADIO, "logcat -d -s MalibuSong")
     if "picture" in got: break
     time.sleep(3)
+print("RADIO SAID", got.splitlines()[-8:])
 print("CROSSED after", round(time.time() - t0), "s", got.splitlines()[-3:])
 if "connected, picture" not in got: fails.append("the picture never reached the radio")
 time.sleep(3); im = shot(RADIO, "radio"); q = im.getpixel((800, 90)); print("CARD", q, texts(RADIO)[:12])
