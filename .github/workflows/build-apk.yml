@@ -19,6 +19,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; sleep 2
           export PATH="$PATH:$ANDROID_HOME/platform-tools"; python3 -m pip install -q pillow
           for n in radio phone; do echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n $n -k "system-images;android-34;google_apis;x86_64" -d pixel_4 >/dev/null; done
-          p=5554; for n in radio phone; do "$ANDROID_HOME/emulator/emulator" -avd $n -port $p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2560 > /tmp/$n.log 2>&1 & p=$((p+2)); sleep 5; done
-          for s in emulator-5554 emulator-5556; do timeout 420 adb -s $s wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'; done; sleep 20
-          python3 tests/bluetooth_check.py || { tail -20 /tmp/radio.log /tmp/phone.log; exit 1; }
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost; df -h / | tail -1; ls -l /dev/kvm
+          trap 'tail -40 /tmp/radio.log /tmp/phone.log; adb devices' EXIT
+          p=5554; for n in radio phone; do "$ANDROID_HOME/emulator/emulator" -avd $n -port $p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2560 -no-metrics > /tmp/$n.log 2>&1 & p=$((p+2)); sleep 5; done; sleep 40; adb devices; tail -25 /tmp/radio.log
+          for s in emulator-5554 emulator-5556; do timeout 300 adb -s $s wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'; done; sleep 20
+          python3 tests/bluetooth_check.py
