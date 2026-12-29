@@ -230,7 +230,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
         private volatile Socket socket;
         private MediaCodec codec;
         private boolean shown, decoded;
-        private int held = -1;          // newest picture made while the map was off screen
+        private int held = -1;          // newest finished picture, not drawn yet
         private int joins;
         private long frames, received;
 
@@ -327,8 +327,8 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
                     }
                     frames = 0;
                 }
-                for (int tries = 0; tries < 20 && !closed; tries++) {
-                    int i = codec.dequeueInputBuffer(20000);
+                for (int tries = 0; tries < 100 && !closed; tries++) {
+                    int i = codec.dequeueInputBuffer(4000);
                     if (i >= 0) {
                         ByteBuffer in = codec.getInputBuffer(i);
                         in.clear();
@@ -344,7 +344,6 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
 
         private void drain() {
             if (codec == null) return;
-            if (held >= 0 && drawing) { int last = held; held = -1; codec.releaseOutputBuffer(last, true); if (!shown) { shown = true; main.post(() -> { if (player == this) setLive(true); }); } }
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             int i;
             while ((i = codec.dequeueOutputBuffer(info, 0)) != MediaCodec.INFO_TRY_AGAIN_LATER) {
@@ -357,12 +356,15 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
                 } else if (i >= 0) {
                     decoded = true;
                     if (held >= 0) codec.releaseOutputBuffer(held, false);
-                    held = -1;
-                    if (!drawing) { held = i; continue; }
-                    codec.releaseOutputBuffer(i, true);
-                    if (!shown) { shown = true; main.post(() -> { if (player == this) setLive(true); }); }
+                    held = i;
                 }
             }
+            // Only the newest is drawn: after a busy moment the map jumps ahead instead of running late.
+            if (held < 0 || !drawing) return;
+            int newest = held;
+            held = -1;
+            codec.releaseOutputBuffer(newest, true);
+            if (!shown) { shown = true; main.post(() -> { if (player == this) setLive(true); }); }
         }
 
         private void release() {
