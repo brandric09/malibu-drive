@@ -269,3 +269,4 @@ FOUND, SONG: NOT CONFIRMED. Either Android left the notification reader switched
 CHANGES: one map view for the whole run; decoding continues 45 s behind other screens (not behind Android Auto or CarPlay); last picture stays up to 15 s while joining again, with a note; quicker retries; one decoder at a time; day colours lifted; reader restarted by itself and missed songs picked up; the card and the check say why there is no song; setup help names Stream size 1280x720. Package com.malibudrive.home12.
 
 START-UP CLIP (2.0): a radio that sleeps and closes the launcher now still counts as a start; the video gets up to 10 s to open and one second try. Owner's message was unclear on whether it plays.
+FOUND BY THE NEW TEST, also in 1.9 and before: after a broken link the old picture count made the player quit every rejoin at once ("no picture came out") until the screen was changed. Fixed; four broken links in a row rejoined on the emulator, 800x480 and 1280x720.

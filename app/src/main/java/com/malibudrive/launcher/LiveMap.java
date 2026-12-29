@@ -125,6 +125,9 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
         kept = null;
     }
 
+    /** Only the state of the link, for finding faults with a cable; nothing about the drive. */
+    private static void log(String what) { android.util.Log.i("MalibuMap", what); }
+
     private boolean onScreen() { return allowed && isAttachedToWindow(); }
 
     private void update() {
@@ -265,7 +268,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
                     if (joins == 0) main.post(() -> { if (player == this) dropStill(); });
                 }
                 catch (Exception e) { if (!closed && received > 0) say("Map stopped: " + e.getClass().getSimpleName()); wait = 1000; }
-                finally { release(); }
+                finally { log("ended after " + received + " bytes, " + frames + " pictures"); release(); log("released"); }
                 if (shown) { shown = false; joins = 0; main.post(() -> { if (player == this) setLive(false); }); }
                 if (!closed) try { sleep(wait); } catch (InterruptedException e) { break; }
             }
@@ -284,6 +287,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
                 byte[] chunk = new byte[64 * 1024];
                 long began = android.os.SystemClock.elapsedRealtime();
                 received = 0;
+                log("joined");
                 say("Map: waiting for your phone");
                 // Too soon after the last one, Open Headunit skips the request. Later ones get more time.
                 int patience = joins++ < 2 ? 5500 : 9000;
@@ -365,6 +369,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
             socket = null;
             held = -1;
             decoded = false;
+            frames = 0;   // counted again for the next join, or it would give up at once
             if (codec == null) return;
             try { codec.stop(); } catch (IllegalStateException ignored) {}
             codec.release();

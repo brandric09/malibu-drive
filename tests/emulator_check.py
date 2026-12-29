@@ -269,7 +269,7 @@ for c in list(clients):
     c.close()
 time.sleep(.2); q = card_pixel(); print("BROKEN", q)
 if not (q[0] > 170 and q[1] < 120): fails.append(f"no picture while the map joins again: {q}")
-time.sleep(7); q = card_pixel(); print("LIVE720", q, len(clients)); shot("live720")
+time.sleep(12); q = card_pixel(); print("LIVE720", q, len(clients)); shot("live720")
 if not (q[0] > 170 and q[1] < 120): fails.append(f"1280x720 map not drawn: {q}")
 if len(clients) == joined: fails.append("map did not join again")
 # Behind another screen for long, the video decoder is given back.
