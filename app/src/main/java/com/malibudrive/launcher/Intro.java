@@ -52,8 +52,8 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
         // Many radios only sleep while the car is off, and close the launcher meanwhile. The sleep
         // measured before that is on record, so waking still counts as a start.
         if (slept < 0 && boot == prefs.getInt("intro_boot", -1)) {
-            long before = prefs.getLong("intro_slept", -1);
-            woke |= before >= 0 && asleep - before > ASLEEP;
+            long before = prefs.getLong("intro_slept", asleep);
+            woke |= asleep - before > ASLEEP;
         }
         if (slept < 0 || asleep - slept > 1000) prefs.edit().putLong("intro_slept", asleep).apply();
         slept = asleep;
