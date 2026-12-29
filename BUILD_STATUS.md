@@ -278,7 +278,8 @@ NEXT: owner installs while parked, turns the two switches on again (song names i
 OWNER PHOTOS (2.0 on the radio, 14:37): map sharp at 1280x720, song, cover and time shown. Speed sign cut at the right edge.
 FOUND: our 1.53:1 card trimmed about 3% off each side of the phone's 16:9 picture. CHANGES: map card wider, picture never trimmed; emulator checks both edges. Package com.malibudrive.home13.
 
-## Checkpoint 2026-12-29 15:20 CST: 2.2 (2.1 changes included)
+## Checkpoint 2026-12-29 16:00 CST: 2.2 (2.1 changes included)
 OWNER, 2.0 on the radio: song pictures often missing ("Standing in Kitchen", Yo Gotti); video shows black twice on the way home from Android Auto.
 FOUND: (1) screen: the system fades the last app out before our screen slides in, about 5 frames of black. (2) map card: about 7 frames of plain black from the new stream before the first real picture. (3) covers: the phone often sends none (Spotify developers' forum has the same report); our look-up needed the exact title, and this one differs by "the".
 CHANGES: own window animations, whole from the first frame; map revealed only once a real picture is there, faded in over the last one; title match without small words; artist picture when the song has none; the phone's covers are kept for the next time. Look-up answers for this song were not checked live (blocked), only with samples in the real format.
+TESTS: first full run froze once (ANR) in the random touches on a slow machine, right by a crash of Android's own app chooser; the same touches four times plus others (13,500) ran clean. The test now records the reason of any freeze.
