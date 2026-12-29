@@ -191,7 +191,7 @@ adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.non
 start(); time.sleep(6); tap("Later"); want("Song From Notice", "song kept by the notification"); want("Notice Artist", "artist from the notification"); want("Ⅱ", "playing from the notification"); shot("notice")
 adb("shell", "am", "force-stop", "com.andrerinas.headunitrevived")
 adb("shell", "am", "start", "-W", "-n", "com.andrerinas.headunitrevived/test.nonda.fakecar.Main", "--ez", "connected", "true", "--ez", "song", "true", "--ez", "late", "true"); time.sleep(1)
-start(); time.sleep(3); want("Late Cover Song", "song with a late cover"); time.sleep(15); q = pixels().getpixel((640, 120)); print("LATE", q); shot("late")
+start(); time.sleep(3); want("Late Cover Song", "song with a late cover"); time.sleep(15); q = pixels().getpixel((700, 120)); print("LATE", q); shot("late")
 if not (q[0] > 180 and q[2] < 110): fails.append(f"the phone's later cover was ignored: {q}")
 # Connected: the dock button and the map both go straight to the running Android Auto screen.
 tap("Android Auto"); f = focus(); print("AA BUTTON", f)
@@ -363,6 +363,9 @@ start(); want("Malibu Drive", "home after hard use")
 log = adb("logcat", "-d")
 trace = [l for l in log.splitlines() if " E AndroidRuntime" in l]
 if trace: print("TRACE\n" + "\n".join(l[19:] for l in trace[:40]))
+if f"ANR in {PKG}" in log:
+    print("ANR WHY", [l for l in log.splitlines() if "Reason:" in l or "Input dispatching" in l][:4])
+    d = adb("shell", "dumpsys", "dropbox", "--print", "data_app_anr"); k = d.find('"main" prio'); print("ANR STACK", d[k:k + 3500])
 crash = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and PKG in l) or f"ANR in {PKG}" in l]
 if crash: fails.append("crash: " + "\n".join(crash[:10]))
 print("RESULT", "FAIL " + repr(fails) if fails else "PASS no crashes, every control found")
