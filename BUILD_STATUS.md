@@ -260,3 +260,10 @@ CHANGES: with CarPlay on, the card shows the iPhone, its buttons go to ZLink, an
 NOT VERIFIED ON THE RADIO: whether its ZLink sends these messages.
 
 TESTED AND RELEASED 1.9 (12-27): run 52135515339 success, 39 tests, emulator PASS incl. iPhone card on/off, memory 22/35/35/32 MB, sha256 b9093157…, com.malibudrive.home11. NOT INSTALLED ON THE RADIO YET. NEXT: owner installs, sends one photo with the iPhone connected and one with Android Auto and hotspot off.
+
+## Checkpoint 2026-12-29 12:30 CST: 2.0
+OWNER PHOTOS (12:08 to 12:11, on the radio): the phone's Google map with directions plays in the card; owner wants it sharper. Music card says "Android Auto / Press play to start your music", so no song reached the launcher. After any button the map card says "No internet. Tap to use your phone's map".
+FOUND, MAP: every pause closed the stream. Joining again needs a full picture, which Open Headunit 4.2.2 asks the phone for at most every 5 s; a request made too early is dropped and our own retry came after 9 + 3 s.
+FOUND, PICTURE: the stream size is an Open Headunit setting; its default is 800x480.
+FOUND, SONG: NOT CONFIRMED. Either Android left the notification reader switched on but not running (nothing restarted it), or the phone had sent no song.
+CHANGES: one map view for the whole run; decoding continues 45 s behind other screens (not behind Android Auto or CarPlay); last picture stays up to 15 s while joining again, with a note; quicker retries; one decoder at a time; day colours lifted; reader restarted by itself and missed songs picked up; the card and the check say why there is no song; setup help names Stream size 1280x720. Package com.malibudrive.home12.

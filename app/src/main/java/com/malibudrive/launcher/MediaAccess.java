@@ -81,6 +81,27 @@ public final class MediaAccess extends NotificationListenerService {
         if (!same && onSong != null) onSong.run();
     }
 
+    private static long askedAt;
+    /** Android can leave the reader switched on but not running, mostly after an update or low memory. */
+    static boolean running() { return connected != null; }
+
+    /** Starts the reader again when Android let it go, and picks up a song it may have missed. */
+    static void wake(android.content.Context c) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (connected == null) {
+            if (askedAt != 0 && now - askedAt < 12_000) return;
+            askedAt = now;
+            try { requestRebind(new android.content.ComponentName(c, MediaAccess.class)); }
+            catch (RuntimeException e) { /* tried again later */ }
+            return;
+        }
+        if (songName != null) return;
+        try {
+            StatusBarNotification[] active = connected.getActiveNotifications();
+            if (active != null) for (StatusBarNotification posted : active) if (isSong(posted)) song(posted);
+        } catch (RuntimeException e) { /* access was just withdrawn */ }
+    }
+
     static void clearSong() {
         songName = songBy = songTimes = songKey = null;
         songPlaying = false;

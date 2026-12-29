@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home11"
+PKG = "com.malibudrive.home12"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -210,14 +210,14 @@ if colours < 1500: fails.append(f"cover was not found online: {colours} colours"
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
 import socket, threading
-stop = threading.Event(); clients = []
+stop = threading.Event(); clients = []; sample = "tests/live_map.h264"
 def serve(sock):
     while not stop.is_set():
         try: c, _ = sock.accept()
         except OSError: return
         clients.append(c)
         def run(c=c):
-            raw = open("tests/live_map.h264", "rb").read()
+            raw = open(sample, "rb").read()
             nals = [b"\0\0\0\1" + n for n in raw.replace(b"\0\0\0\1", b"\0\0\1").split(b"\0\0\1") if n]
             sets = b"".join(n for n in nals if n[4] & 31 in (7, 8))
             pictures = [n for n in nals if n[4] & 31 in (1, 5)]
@@ -246,6 +246,37 @@ shot("turnmap")
 if "0.3 mi" in texts() or "Turn left onto Red Bud Dr" in texts(): fails.append("directions shown twice on the phone's own map")
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
+# The owner's fault of 12-29: every button dropped the map. It must be there at once, without joining again.
+joined = len(clients); print("JOINED", joined)
+def back_at_once(why):
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN", "-n", PKG + "/" + CLS + ".MainActivity")
+    time.sleep(.4); q = card_pixel(); print("BACK", why, q, len(clients))
+    if not (q[0] > 170 and q[1] < 120): fails.append(f"map not there right after {why}: {q}")
+    if len(clients) != joined: fails.append(f"map joined the stream again after {why}: {len(clients)} instead of {joined}")
+for turn in range(3):
+    adb("shell", "am", "start", "-W", "-n", "com.android.settings/.Settings"); time.sleep(5); back_at_once("another app")
+shot("back")
+for turn in range(3): tap("Settings"); tap("‹  Home")
+back_at_once("Settings three times")
+time.sleep(1); a1 = pixels(); time.sleep(1.1); a2 = pixels()
+from PIL import ImageChops
+if not ImageChops.difference(a1.crop((30, 90, 600, 440)), a2.crop((30, 90, 600, 440))).getbbox(): fails.append("map stands still after coming back")
+# The link breaks and comes back with a bigger picture: the last picture stands in, then the sharper map plays.
+sample = "tests/live_map_720.h264"
+for c in list(clients):
+    try: c.shutdown(socket.SHUT_RDWR)
+    except OSError: pass
+time.sleep(.2); q = card_pixel(); print("BROKEN", q)
+if not (q[0] > 170 and q[1] < 120): fails.append(f"no picture while the map joins again: {q}")
+time.sleep(7); q = card_pixel(); print("LIVE720", q, len(clients)); shot("live720")
+if not (q[0] > 170 and q[1] < 120): fails.append(f"1280x720 map not drawn: {q}")
+if len(clients) == joined: fails.append("map did not join again")
+# Behind another screen for long, the video decoder is given back.
+adb("shell", "am", "start", "-W", "-n", "com.android.settings/.Settings"); time.sleep(50)
+before_long = len(clients)
+adb("shell", "am", "start", "-W", "-n", PKG + "/" + CLS + ".MainActivity"); time.sleep(8); q = card_pixel(); print("AFTER LONG", q, len(clients))
+if not (q[0] > 170 and q[1] < 120): fails.append(f"map lost after a long time away: {q}")
+if len(clients) == before_long: fails.append("the video decoder was not given back")
 adb("shell", "am broadcast -a com.andrerinas.headunitrevived.SESSION_STATE -p " + PKG + " --es state disconnected")
 stop.set(); listener.close()
 for c in clients:

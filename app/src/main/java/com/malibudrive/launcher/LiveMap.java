@@ -1,12 +1,21 @@
 package com.malibudrive.launcher;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.SurfaceTexture;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Surface;
 import android.view.TextureView;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
@@ -16,62 +25,181 @@ import java.nio.ByteBuffer;
 
 /**
  * Plays the phone's live Android Auto map inside the map card. Open Headunit offers it as a second
- * screen on this same radio, so this only ever connects to 127.0.0.1. Runs only while the home
- * screen is in front.
+ * screen on this same radio, so this only ever connects to 127.0.0.1.
+ *
+ * Joining the stream again costs seconds: the phone sends a full picture only when asked, and Open
+ * Headunit asks at most every five seconds. So the map keeps running for a short while when the home
+ * screen is left, and the last picture stays on the card while it joins again.
  */
-final class LiveMap extends TextureView implements TextureView.SurfaceTextureListener {
+final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureListener {
     static final int PORT = 5000;
-    private static final int RETRY_MS = 3000;
+    /** How long the map keeps running while another screen is in front. */
+    static final int HOLD_MS = 45_000;
+    /** An older picture than this would show the car in the wrong place. */
+    static final int STILL_MS = 15_000;
 
-    private final Runnable onChange;
+    /** Not the view's own queue: that one waits while the map is off the screen. */
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Runnable onChange;
+    private final TextureView view;
+    private final ImageView still;
     private Player player;
     private boolean allowed, live;
+    private boolean standIn;                  // the last picture is on the card in place of the map
+    private long pictureAt;                   // when it was taken
+    private Thread last;                      // the player before this one
+    private SurfaceTexture kept;              // outlives the screen it was made for
+    private volatile boolean drawing;         // only a map on screen may draw, or the decoder gets stuck
     private static boolean softwareDecoder;   // chosen for good once the hardware one fails
     private volatile String status = "";
     private int videoWidth = 800, videoHeight = 480;
 
+    private final Runnable letGo = () -> { if (!onScreen()) stop(); };
+    private final Runnable stillOver = this::dropStill;
+
     LiveMap(Context context, Runnable onChange) {
         super(context);
         this.onChange = onChange;
-        setOpaque(false);
-        setAlpha(0.01f);   // some radios paint an empty video surface black
-        setSurfaceTextureListener(this);
+        still = new ImageView(context);
+        still.setScaleType(ImageView.ScaleType.FIT_XY);
+        still.setVisibility(GONE);
+        addView(still, new LayoutParams(-1, -1));
+        view = new TextureView(context);
+        view.setOpaque(false);
+        view.setAlpha(0.01f);   // some radios paint an empty video surface black
+        view.setSurfaceTextureListener(this);
+        addView(view, new LayoutParams(-1, -1));
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+    }
+
+    /** By day a little more colour and contrast, for a screen in the sun; the phone's own colours at night. */
+    void day(boolean day) {
+        if (!day) { view.setLayerPaint(null); still.setColorFilter(null); return; }
+        ColorMatrix m = new ColorMatrix();
+        m.setSaturation(1.18f);
+        m.postConcat(new ColorMatrix(new float[] {1.08f, 0, 0, 0, -9, 0, 1.08f, 0, 0, -9, 0, 0, 1.08f, 0, -9, 0, 0, 0, 1, 0}));
+        ColorMatrixColorFilter lift = new ColorMatrixColorFilter(m);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        p.setColorFilter(lift);
+        view.setLayerPaint(p);
+        still.setColorFilter(lift);
     }
 
     boolean isLive() { return live; }
 
+    /** The map is moving, or its last picture stands in for the moment it takes to join again. */
+    boolean showing() { return live || waiting(); }
+
+    /** The last picture is on the card and new ones are on their way. */
+    boolean waiting() { return !live && standIn; }
+
     /** Why there is no map yet, in plain words. */
     String status() { return status; }
 
-    /** On while the launcher is in front; off frees the video decoder for Android Auto itself. */
-    void setAllowed(boolean on) { allowed = on; update(); }
+    String size() { return videoWidth + " x " + videoHeight; }
+
+    /** The home screen is in front again. */
+    void back() { allowed = true; update(); }
+
+    /** Another app is in front. With hold false the video decoder is freed at once for Android Auto. */
+    void away(boolean hold) {
+        leaving();
+        allowed = false;
+        if (hold) update(); else stop();
+    }
+
+    /** Called just before the home screen is replaced or covered, while the picture can still be read. */
+    void leaving() {
+        if (!live || !drawing) return;
+        keepPicture();
+        drawing = false;
+    }
+
+    /** For good: the launcher closes. */
+    void close() {
+        allowed = false;
+        onChange = () -> {};
+        stop();
+        dropStill();
+        if (kept != null && !view.isAvailable()) kept.release();
+        kept = null;
+    }
+
+    private boolean onScreen() { return allowed && isAttachedToWindow(); }
 
     private void update() {
-        boolean wanted = allowed && isAvailable();
-        if (wanted && player == null) {
-            player = new Player(getSurfaceTexture());
+        main.removeCallbacks(letGo);
+        boolean now = onScreen() && view.isAvailable();
+        drawing = now;
+        if (now && player == null) {
+            player = new Player(kept, last);
+            last = player;
             player.start();
-        } else if (!wanted && player != null) {
-            player.close();
-            player = null;
-            setLive(false);
         }
+        if (!now && player != null) main.postDelayed(letGo, HOLD_MS);
+    }
+
+    private void stop() {
+        main.removeCallbacks(letGo);
+        drawing = false;
+        if (player != null) player.close();
+        player = null;
+        setLive(false);
     }
 
     private void setLive(boolean now) {
         if (live == now) return;
+        if (!now && drawing) keepPicture();
         live = now;
-        setAlpha(now ? 1f : 0.01f);
+        main.removeCallbacks(stillOver);
+        // Under a moving map it stays as the background, for the blink in which a new screen has no picture yet.
+        long left = still.getDrawable() == null ? 0 : STILL_MS - (SystemClock.elapsedRealtime() - pictureAt);
+        standIn = !now && left > 0;
+        if (!now) main.postDelayed(stillOver, Math.max(0, left));
+        view.setAlpha(now ? 1f : 0.01f);
         onChange.run();
     }
 
-    @Override public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) { fit(); update(); }
+    private void keepPicture() {
+        Bitmap b = null;
+        try { if (view.isAvailable() && view.getWidth() > 0) b = view.getBitmap(); }
+        catch (RuntimeException | OutOfMemoryError e) { /* the card goes back to normal instead */ }
+        if (b == null) return;
+        pictureAt = SystemClock.elapsedRealtime();
+        still.setImageBitmap(b);
+        still.setVisibility(VISIBLE);
+    }
+
+    private void dropStill() {
+        main.removeCallbacks(stillOver);
+        if (live) return;
+        if (still.getDrawable() == null) return;
+        standIn = false;
+        still.setImageDrawable(null);
+        still.setVisibility(GONE);
+        onChange.run();
+    }
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); update(); }
+
+    /** Runs after the picture view itself was taken off, so the kept surface can go straight back in. */
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        drawing = false;
+        if (player != null) main.postDelayed(letGo, HOLD_MS);
+        if (kept != null && view.getSurfaceTexture() != kept) view.setSurfaceTexture(kept);
+    }
+
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
+        if (kept == null) kept = t; else if (t != kept) view.setSurfaceTexture(kept);
+        fit();
+        update();
+    }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) { fit(); }
     @Override public void onSurfaceTextureUpdated(SurfaceTexture t) {}
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
-        if (player != null) { player.close(); player = null; }
-        live = false;
-        return true;
+        drawing = false;
+        return t != kept;   // the kept one is used again on the next home screen
     }
 
     /**
@@ -79,13 +207,18 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
      * little to notice, comes before trimming anything.
      */
     private void fit() {
-        if (getWidth() == 0 || getHeight() == 0) return;
-        float card = (float) getWidth() / getHeight(), video = (float) videoWidth / videoHeight;
+        int w = view.getWidth(), h = view.getHeight();
+        if (w == 0 || h == 0) return;
+        float card = (float) w / h, video = (float) videoWidth / videoHeight;
         Matrix m = new Matrix();
         float over = card > video ? card / video : video / card, trim = Math.max(1, over / 1.09f);
         // The view already stretches the picture to its own shape; only the trimmed part is scaled up.
-        m.setScale(card > video ? 1 : trim, card > video ? trim : 1, getWidth() / 2f, getHeight() / 2f);
-        setTransform(m);
+        float x = card > video ? 1 : trim, y = card > video ? trim : 1;
+        m.setScale(x, y, w / 2f, h / 2f);
+        view.setTransform(m);
+        // The kept picture is the whole frame, so it is trimmed the same way.
+        still.setScaleX(x);
+        still.setScaleY(y);
     }
 
     private final class Player extends Thread implements H264Splitter.Sink {
@@ -93,16 +226,25 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         private volatile boolean closed;
         private volatile Socket socket;
         private MediaCodec codec;
-        private boolean shown;
+        private boolean shown, decoded;
+        private int held = -1;          // newest picture made while the map was off screen
+        private int joins;
         private long frames, received;
 
         private void say(String now) {
             if (now.equals(status)) return;
             status = now;
-            post(() -> { if (player == this) onChange.run(); });
+            main.post(() -> { if (player == this) onChange.run(); });
         }
 
-        Player(SurfaceTexture texture) { super("malibu-live-map"); setDaemon(true); surface = new Surface(texture); }
+        private Thread before;
+
+        Player(SurfaceTexture texture, Thread before) {
+            super("malibu-live-map");
+            setDaemon(true);
+            surface = new Surface(texture);
+            this.before = before;
+        }
 
         void close() {
             closed = true;
@@ -112,13 +254,20 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
         }
 
         @Override public void run() {
+            // Two decoders cannot draw on one surface, so the last one goes first.
+            if (before != null) try { before.join(2000); } catch (InterruptedException e) { /* closed again */ }
+            before = null;
             while (!closed) {
-                try { play(); }
-                catch (java.net.ConnectException e) { say("No live map from the phone yet"); }
-                catch (Exception e) { if (!closed && received > 0) say("Map stopped: " + e.getClass().getSimpleName()); }
+                int wait = 3000;
+                try { play(); wait = 300; }
+                catch (java.net.ConnectException e) {
+                    say("No live map from the phone yet");
+                    if (joins == 0) main.post(() -> { if (player == this) dropStill(); });
+                }
+                catch (Exception e) { if (!closed && received > 0) say("Map stopped: " + e.getClass().getSimpleName()); wait = 1000; }
                 finally { release(); }
-                if (shown) { shown = false; post(() -> { if (player == this) setLive(false); }); }
-                if (!closed) try { sleep(RETRY_MS); } catch (InterruptedException e) { break; }
+                if (shown) { shown = false; joins = 0; main.post(() -> { if (player == this) setLive(false); }); }
+                if (!closed) try { sleep(wait); } catch (InterruptedException e) { break; }
             }
             surface.release();
         }
@@ -136,6 +285,8 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
                 long began = android.os.SystemClock.elapsedRealtime();
                 received = 0;
                 say("Map: waiting for your phone");
+                // Too soon after the last one, Open Headunit skips the request. Later ones get more time.
+                int patience = joins++ < 2 ? 5500 : 9000;
                 while (!closed) {
                     try {
                         int n = in.read(chunk);
@@ -146,8 +297,8 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
                     } catch (SocketTimeoutException quiet) { splitter.flush(); }
                     drain();
                     // The phone sends a full picture only when asked, and joining again is how to ask.
-                    if (codec == null && android.os.SystemClock.elapsedRealtime() - began > 9000) return;
-                    if (!shown && frames > 90) {
+                    if (codec == null && android.os.SystemClock.elapsedRealtime() - began > patience) return;
+                    if (!decoded && frames > 90) {
                         softwareDecoder = true;
                         throw new IllegalStateException("no picture came out");
                     }
@@ -189,6 +340,7 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
 
         private void drain() {
             if (codec == null) return;
+            if (held >= 0 && drawing) { int last = held; held = -1; codec.releaseOutputBuffer(last, true); if (!shown) { shown = true; main.post(() -> { if (player == this) setLive(true); }); } }
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             int i;
             while ((i = codec.dequeueOutputBuffer(info, 0)) != MediaCodec.INFO_TRY_AGAIN_LATER) {
@@ -197,16 +349,22 @@ final class LiveMap extends TextureView implements TextureView.SurfaceTextureLis
                     boolean crop = f.containsKey("crop-right") && f.containsKey("crop-bottom");
                     int w = crop ? f.getInteger("crop-right") - f.getInteger("crop-left") + 1 : f.getInteger(MediaFormat.KEY_WIDTH);
                     int h = crop ? f.getInteger("crop-bottom") - f.getInteger("crop-top") + 1 : f.getInteger(MediaFormat.KEY_HEIGHT);
-                    if (w > 0 && h > 0) post(() -> { videoWidth = w; videoHeight = h; fit(); });
+                    if (w > 0 && h > 0) main.post(() -> { videoWidth = w; videoHeight = h; fit(); });
                 } else if (i >= 0) {
+                    decoded = true;
+                    if (held >= 0) codec.releaseOutputBuffer(held, false);
+                    held = -1;
+                    if (!drawing) { held = i; continue; }
                     codec.releaseOutputBuffer(i, true);
-                    if (!shown) { shown = true; post(() -> { if (player == this) setLive(true); }); }
+                    if (!shown) { shown = true; main.post(() -> { if (player == this) setLive(true); }); }
                 }
             }
         }
 
         private void release() {
             socket = null;
+            held = -1;
+            decoded = false;
             if (codec == null) return;
             try { codec.stop(); } catch (IllegalStateException ignored) {}
             codec.release();

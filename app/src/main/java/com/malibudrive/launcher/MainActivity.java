@@ -199,6 +199,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        phoneSince = SystemClock.elapsedRealtime();
         registerLightSensor();
         if (showingApps) showAppGrid(); // apps may have been added or removed meanwhile
         maybeUpdateTheme();
@@ -210,7 +211,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
         handler.removeCallbacks(askHeadunit);
         handler.postDelayed(askHeadunit, 300);
         autoCheckCar();
-        if (liveMap != null) liveMap.setAllowed(true);
+        videoNext = false;
+        if (liveMap != null) liveMap.back();
+        if (songAccess()) MediaAccess.wake(this);
         watchMusic();
         MediaAccess.onAlert = this::showAlert;
         MediaAccess.onNav = this::showRoute;
@@ -228,7 +231,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override protected void onPause() {
         resumed = false;
-        if (liveMap != null) liveMap.setAllowed(false);
+        // Android Auto and CarPlay need the video decoder; behind anything else the map keeps running.
+        if (liveMap != null) liveMap.away(!videoNext);
         stopWatchingMusic();
         MediaAccess.onAlert = null;
         MediaAccess.onNav = null;
@@ -277,6 +281,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         unregisterReceiver(screenPower);
         unregisterReceiver(zlink);
         outside.close();
+        if (liveMap != null) liveMap.close();
         if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
         super.onDestroy();
     }
@@ -433,6 +438,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(10), dp(16), dp(14));
         root.setBackground(wallpaper(day));
+        if (liveMap != null) liveMap.leaving();
         setContentView(root);
 
         LinearLayout header = row();
@@ -475,9 +481,18 @@ public final class MainActivity extends Activity implements SensorEventListener 
         streets.startAt(outside.latitude(), outside.longitude());
         navigation.addView(streets, new FrameLayout.LayoutParams(-1, -1));
         showOutside();
-        liveMap = new LiveMap(this, this::showRoute);
+        // One map for as long as the launcher runs: a new one would have to join the stream again.
+        if (liveMap == null) liveMap = new LiveMap(this, this::showRoute);
+        else if (liveMap.getParent() != null) ((ViewGroup) liveMap.getParent()).removeView(liveMap);
+        liveMap.day(day);
         navigation.addView(liveMap, new FrameLayout.LayoutParams(-1, -1));
-        liveMap.setAllowed(resumed);
+        if (resumed) liveMap.back();
+        mapNote = label("Loading your phone's map...", 15, Color.WHITE, true);
+        mapNote.setPadding(dp(14), dp(7), dp(14), dp(8));
+        mapNote.setBackground(rounded(0xD9202A3C, 0x33FFFFFF, 18));
+        mapNote.setVisibility(View.GONE);
+        FrameLayout.LayoutParams mapNoteLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        mapNoteLp.bottomMargin = dp(12);
         LinearLayout navLabel = new LinearLayout(this);
         navLabel.setOrientation(LinearLayout.VERTICAL);
         navLabel.setPadding(dp(20), dp(10), dp(20), dp(10));
@@ -495,6 +510,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         navigation.addView(navLabel, navTextLp);
         navShortcut = navLabel;
         addRouteBars(navigation, day);
+        navigation.addView(mapNote, mapNoteLp);
         routeCard = new LinearLayout(this);
         routeCard.setOrientation(LinearLayout.VERTICAL);
         routeCard.setGravity(Gravity.CENTER_VERTICAL);
@@ -530,11 +546,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 directionsHelp();
                 return;
             }
-            if (streets.blank() && phoneOn() && !liveMap.isLive()) { directionsHelp(); return; }
+            if (streets.blank() && phoneOn() && !liveMap.showing()) { directionsHelp(); return; }
             if (iphoneOn && !phoneOn()) { openShortcut("carplay", "Choose your CarPlay app"); return; }
             if (!phoneOn() && streets.blank() && openOffline()) return;
             // While the phone is connected, its own map is the maps app.
-            if ((phoneOn() || MediaAccess.route != null || liveMap.isLive()) && openAndroidAuto(v)) return;
+            if ((phoneOn() || MediaAccess.route != null || liveMap.showing()) && openAndroidAuto(v)) return;
             if (MediaAccess.navTitle == null || !launchPackage(MediaAccess.MAPS))
                 openShortcut("navigation", "Choose your navigation app");
         });
@@ -549,7 +565,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.setClipToOutline(true);
         music.setOnClickListener(v -> {
             if (iphoneCard) { openShortcut("carplay", "Choose your CarPlay app"); return; }
-            if (!songAccess() && openSongAccess()) return;
+            if ((!songAccess() || HINTS[2].contentEquals(songArtist.getText())) && openSongAccess()) return;
             openPlayer();
         });
         LinearLayout.LayoutParams musicLp = new LinearLayout.LayoutParams(0, -1, 1.0f);
@@ -617,6 +633,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private View navShortcut;
     private LinearLayout routeCard;
     private LiveMap liveMap;
+    private TextView mapNote;
+    /** The next screen is Android Auto or CarPlay. */
+    private boolean videoNext;
+    private long phoneSince;
     private StreetMap streets;
 
     /** Null until Open Headunit has answered. Its media card says "Connected" even with no phone. */
@@ -636,6 +656,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
             handler.removeCallbacks(this);
             if (!resumed) return;
             handler.postDelayed(this, 4000);
+            if (songAccess()) MediaAccess.wake(MainActivity.this);
+            showRoute();
+            if (headunitRunning() && MediaAccess.songName == null && songLess != songHint()) showSong();
             if (coverless || songFromNotice && soundOn != sound()) showSong();
             if (!headunitThere) {
                 // It may share directions without a media card, so only silence ends them.
@@ -649,6 +672,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 @Override public void onReceive(Context c, Intent i) {
                     Boolean now = HeadunitRoute.connected(getResultData());
                     if (now == null || now.equals(headunitConnected)) return;
+                    if (now) phoneSince = SystemClock.elapsedRealtime();
                     headunitConnected = now;
                     if (now) headunitReason = ""; else endRoute();
                     if (resumed) showSong();
@@ -662,7 +686,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private void planRoute() {
         HeadunitRoute r = MediaAccess.route;
         // The phone's own map already shows its road.
-        if (r != null && here != null && !(liveMap != null && liveMap.isLive())) RouteLine.update(r.destination, r.metersLeft, here.getLatitude(), here.getLongitude());
+        if (r != null && here != null && !(liveMap != null && liveMap.showing())) RouteLine.update(r.destination, r.metersLeft, here.getLatitude(), here.getLongitude());
     }
 
     private boolean phoneOn() { return Boolean.TRUE.equals(headunitConnected) && headunitThere; }
@@ -678,6 +702,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     /** Straight to the running Android Auto screen, growing out of what was touched. */
     private boolean openAndroidAuto(View from) {
         android.os.Bundle grow = android.app.ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.getWidth(), from.getHeight()).toBundle();
+        videoNext = true;
         if (phoneOn()) try {
             startActivity(new Intent().setClassName(HeadunitRoute.PACKAGE, "com.andrerinas.openheadunit.aap.AapProjectionActivity")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), grow);
@@ -704,16 +729,17 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     /** Android Auto is on, but neither its map nor its directions have ever reached this app. */
     private boolean needsSetup() {
-        return phoneOn() && prefs.getInt("setup_taps", 0) < 4 && MediaAccess.route == null && !(liveMap != null && liveMap.isLive())
+        return phoneOn() && prefs.getInt("setup_taps", 0) < 4 && MediaAccess.route == null && !(liveMap != null && liveMap.showing())
                 && !prefs.getBoolean("directions_seen", false) && !prefs.getBoolean("live_seen", false);
     }
 
     /** What the phone is really sending, in one place, so one photo of it is enough to find a fault. */
     private String phoneCheck() {
-        String map = liveMap != null && liveMap.isLive() ? "working" : liveMap == null || liveMap.status().isEmpty() ? "not checked yet"
+        String map = liveMap != null && liveMap.isLive() ? "working, " + liveMap.size() : liveMap == null || liveMap.status().isEmpty() ? "not checked yet"
                 : liveMap.status().startsWith("No live map") ? "off, or not reconnected since" : liveMap.status();
         return "Android Auto: " + (phoneOn() ? "connected" : "not connected") + "\nPhone's map: " + map
                 + "\nDirections: " + (MediaAccess.route != null ? "working" : prefs.getBoolean("directions_seen", false) ? "received before" : "never received")
+                + "\nSong names: " + (!songAccess() ? "off" : !MediaAccess.running() ? "stopped" : MediaAccess.songName != null ? "working" : "on, no song from the phone")
                 + "\nSong picture: " + MediaAccess.sent;
     }
 
@@ -744,6 +770,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         dialog().setTitle("Show your route here")
                 .setMessage("Works without a hotspot. While parked, in Open Headunit's Settings:\n\n"
                         + "1. Graphics > Displays > Second Android Auto screen > Network stream\n"
+                        + "    For a sharper map: Stream size > 1280x720\n"
                         + "2. Advanced > Navigation > Share navigation with apps > Malibu Drive > OK > Save\n"
                         + "3. Disconnect Android Auto and connect it again\n\nRight now\n" + phoneCheck())
                 .setPositiveButton("Open Headunit", (d, w) -> launchPackage(HeadunitRoute.PACKAGE))
@@ -790,15 +817,22 @@ public final class MainActivity extends Activity implements SensorEventListener 
         map.addView(tripBar, bottom);
     }
 
+    /** The phone's map has worked here before and is most likely on its way again. */
+    private boolean coming() {
+        return liveMap != null && prefs.getBoolean("live_seen", false) && SystemClock.elapsedRealtime() - phoneSince < 25_000;
+    }
+
     private void showRoute() {
         if (navTitle == null || routeCard == null) return;
         HeadunitRoute route = MediaAccess.route;
-        boolean video = liveMap != null && liveMap.isLive();
+        boolean video = liveMap != null && liveMap.showing();
         boolean live = video || streets != null && streets.ready();
         if (video && !prefs.getBoolean("live_seen", false)) prefs.edit().putBoolean("live_seen", true).apply();
-        if (streets != null) streets.noInternetWords(phoneOn() ? "No internet. Tap to use your phone's map" : "The map needs internet");
+        if (streets != null) streets.noInternetWords(!phoneOn() ? "The map needs internet"
+                : coming() ? "Loading your phone's map..." : "No internet. Tap to use your phone's map");
+        mapNote.setVisibility(liveMap.waiting() ? View.VISIBLE : View.GONE);
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
-        navShortcut.setVisibility(video || route != null ? View.GONE : View.VISIBLE);
+        navShortcut.setVisibility(video || route != null || phoneOn() && coming() ? View.GONE : View.VISIBLE);
         // The phone's map brings its own directions and arrival time.
         boolean bars = live && !video && route != null;
         turnBar.setVisibility(bars ? View.VISIBLE : View.GONE);
@@ -879,9 +913,12 @@ public final class MainActivity extends Activity implements SensorEventListener 
         return null;
     }
 
+    private static boolean video(String app) { return app.contains("headunit") || app.contains("zlink"); }
+
     private boolean launchPackage(String name) {
         Intent i = getPackageManager().getLaunchIntentForPackage(name);
         if (i == null) return false;
+        videoNext = video(name);
         try { startActivity(i); return true; }
         catch (ActivityNotFoundException | SecurityException e) { return false; }
     }
@@ -932,7 +969,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -1013,6 +1050,18 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showSong();
     }
 
+    private static final String[] HINTS = {"Press play to start your music", "Waiting for the song from your phone",
+            "Song names stopped. Tap to turn them back on"};
+    private int songLess;
+    private long readerLost;
+
+    /** Why there is no song while Android Auto is on. */
+    private int songHint() {
+        if (MediaAccess.running()) readerLost = 0; else if (readerLost == 0) readerLost = SystemClock.elapsedRealtime();
+        if (readerLost != 0 && SystemClock.elapsedRealtime() - readerLost > 30_000) return 2;
+        return sound() ? 1 : 0;
+    }
+
     private void showSong() {
         if (songTitle == null) return;
         MediaMetadata data = player == null ? null : player.getMetadata();
@@ -1025,10 +1074,11 @@ public final class MainActivity extends Activity implements SensorEventListener 
             fromNotice = MediaAccess.songName != null;
             boolean off = headunitConnected != null && !headunitConnected;
             title = off ? "Phone not connected" : "Android Auto";
-            artist = headunitConnected == null ? "Checking..." : !off ? "Press play to start your music"
+            artist = headunitConnected == null ? "Checking..." : !off ? HINTS[songLess = songHint()]
                     : headunitReason.isEmpty() ? "Tap Android Auto to connect" : headunitReason;
         }
-        boolean standIn = known && headunitRunning() && "Connected".equals(data.getString(MediaMetadata.METADATA_KEY_ARTIST));
+        boolean standIn = known && headunitRunning() && "Connected".equals(data.getString(MediaMetadata.METADATA_KEY_ARTIST))
+                && ("Android Auto".equals(data.getString(MediaMetadata.METADATA_KEY_TITLE)) || "Video".equals(data.getString(MediaMetadata.METADATA_KEY_TITLE)));
         boolean real = known && (fromNotice || !standIn);
         String by = artist;
         if (fromNotice) {
@@ -1047,7 +1097,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (real) {
             if (!title.equals(prefs.getString("last_song", "")))
                 prefs.edit().putString("last_song", title).putString("last_artist", artist == null ? "" : artist).apply();
-        } else if (standIn && prefs.contains("last_song") && !Boolean.FALSE.equals(headunitConnected)) {
+        } else if (standIn && songLess != 2 && prefs.contains("last_song") && !Boolean.FALSE.equals(headunitConnected)) {
             real = true;
             // The phone sends a song only once it plays. Until then the last one, marked as such.
             title = prefs.getString("last_song", "");
@@ -1361,6 +1411,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(22), dp(16), dp(22), dp(24));
         scroll.addView(page);
+        if (liveMap != null) liveMap.leaving();
         setContentView(scroll);
 
         LinearLayout head = row();
@@ -1629,6 +1680,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         LinearLayout.LayoutParams gridLp = new LinearLayout.LayoutParams(-1, 0, 1);
         gridLp.topMargin = dp(10);
         root.addView(grid, gridLp);
+        if (liveMap != null) liveMap.leaving();
         setContentView(root);
     }
 
@@ -1691,6 +1743,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             Intent i = new Intent(Intent.ACTION_MAIN);
             i.addCategory(Intent.CATEGORY_LAUNCHER);
             i.setComponent(component);
+            videoNext = video(component.getPackageName());
             startActivity(i);
             return true;
         } catch (ActivityNotFoundException | SecurityException e) {

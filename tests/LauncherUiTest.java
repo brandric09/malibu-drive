@@ -253,6 +253,24 @@ public class LauncherUiTest {
         }
     }
 
+    /** The reader missed the song's notice: it is picked up from those still showing. */
+    @Test public void aMissedSongIsPickedUp() {
+        MediaAccess service = Robolectric.setupService(MediaAccess.class);
+        service.onListenerConnected();
+        assertTrue(MediaAccess.running());
+        android.app.Notification n = new android.app.Notification.Builder(activity, "media_v2")
+                .setContentTitle("Missed Song").setContentText("Someone").build();
+        ((org.robolectric.shadows.ShadowNotificationListenerService) Shadows.shadowOf((android.service.notification.NotificationListenerService) service))
+                .addActiveNotification(HeadunitRoute.PACKAGE, 2, n);
+        assertNull(MediaAccess.songName);
+        MediaAccess.wake(activity);
+        assertEquals("Missed Song", MediaAccess.songName);
+        service.onListenerDisconnected();
+        assertFalse(MediaAccess.running());
+        assertNull(MediaAccess.songName);
+        MediaAccess.wake(activity);   // asks Android to start it again; must not fail
+    }
+
     /** Open Headunit greets with SPS and PPS, may continue mid-stream, and sends later key pictures bare. */
     @Test public void keyPictureGetsInstructionsThatCameEarlier() {
         byte[] sps = {0, 0, 0, 1, 0x67, 1, 2, 3}, pps = {0, 0, 0, 1, 0x68, 4, 5, 6};
