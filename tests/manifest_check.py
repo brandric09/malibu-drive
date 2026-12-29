@@ -41,4 +41,9 @@ categories = {
 }
 assert "android.intent.category.HOME" in categories
 assert "android.intent.category.LAUNCHER" in categories
+# The phone helper: only music, only Bluetooth out, and no way to read messages.
+helper = ET.parse(ROOT / "phone/AndroidManifest.xml").getroot()
+assert {e.get(ANDROID + "name").rsplit(".", 1)[1] for e in helper.findall("uses-permission")} == {"BLUETOOTH", "BLUETOOTH_ADMIN", "BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE", "INTERNET"}
+told = "".join(p.read_text() for p in (ROOT / "phone/java").rglob("*.java"))
+assert "EXTRA_TEXT" not in told and "EXTRA_TITLE" not in told and "tickerText" not in told and "onNotificationPosted" not in told and "http://" not in told
 print("PASS: ordinary home app; no overlay, camera, boot, or system-settings permissions; network limited to the radio itself, weather, street map, destination line and covers")

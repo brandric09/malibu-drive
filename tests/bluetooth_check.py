@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Two emulators with shared virtual Bluetooth: one is the phone with the helper, one the radio."""
+import io, re, subprocess, sys, time
+RADIO, PHONE = "emulator-5554", "emulator-5556"
+PKG = re.search(r"--rename-manifest-package (\S+)", open("build.sh").read())[1]
+fails = []
+def adb(who, *a):
+    return subprocess.run(["adb", "-s", who, *a], capture_output=True, text=True, timeout=120)
+def sh(who, line): r = adb(who, "shell", line); return (r.stdout + r.stderr).strip()
+for who in (RADIO, PHONE):
+    print(who, sh(who, "getprop ro.build.version.sdk"), sh(who, "svc bluetooth enable; sleep 6; settings get global bluetooth_on"))
+def install(who, *f): print(who, f[-1], adb(who, "install", "-r", "-g", *f).stdout.strip())
+install(PHONE, "build/Malibu_Song_Helper.apk"); install(PHONE, "build/fakecar/fakecar.apk")
+install(RADIO, "build/Malibu_Drive_TEST.apk"); install(RADIO, "build/fakecar/hu.apk")
+for p in ("BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE"): print(p, sh(PHONE, f"pm grant com.malibudrive.phone android.permission.{p}"))
+for p in ("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "ACCESS_FINE_LOCATION"): print(p, sh(RADIO, f"pm grant {PKG} android.permission.{p}"))
+sh(RADIO, "settings put secure location_mode 3; wm size 1024x600; wm density 160; settings put system accelerometer_rotation 0; settings put secure immersive_mode_confirmations confirmed")
+print(sh(PHONE, "cmd notification allow_listener com.malibudrive.phone/com.malibudrive.phone.Songs"))
+print(sh(RADIO, f"cmd notification allow_listener {PKG}/com.malibudrive.launcher.MediaAccess"))
+sh(PHONE, "am start -W -n test.nonda.fakecar/.Main"); time.sleep(3)
+sh(PHONE, "am start -W -n com.malibudrive.phone/.HelperActivity"); time.sleep(8)
+def texts(who):
+    sh(who, "uiautomator dump /sdcard/u.xml"); return [t for t in re.findall(r'text="([^"]*)"', sh(who, "cat /sdcard/u.xml")) if t]
+def shot(who, name):
+    import base64
+    from PIL import Image
+    raw = subprocess.run(["adb", "-s", who, "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
+    im = Image.open(io.BytesIO(raw)).convert("RGB"); out = io.BytesIO(); small = im.copy(); small.thumbnail((800, 800)); small.save(out, "JPEG", quality=70)
+    print("SHOT", name, base64.b64encode(out.getvalue()).decode()); return im
+print("PHONE", texts(PHONE)); shot(PHONE, "helper")
+sh(RADIO, "am start -W -n com.andrerinas.headunitrevived/test.nonda.fakecar.Main --ez connected true --ez plain true"); time.sleep(3)
+sh(RADIO, f"am start -W -n {PKG}/com.malibudrive.launcher.MainActivity"); time.sleep(8)
+for i in range(4):   # start-up questions
+    t = texts(RADIO); hit = [x for x in ("Later", "Not now", "Deny", "Close") if x in t]
+    if not hit: break
+    x = sh(RADIO, "cat /sdcard/u.xml"); m = re.search(r'text="' + hit[0] + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+    if m: a, b, c, d = map(int, m.groups()); sh(RADIO, f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(2)
+t0 = time.time(); got = ""
+while time.time() - t0 < 100:
+    got = sh(RADIO, "logcat -d -s MalibuSong")
+    if "picture" in got: break
+    time.sleep(3)
+print("CROSSED after", round(time.time() - t0), "s", got.splitlines()[-3:])
+if "connected, picture" not in got: fails.append("the picture never reached the radio")
+time.sleep(3); im = shot(RADIO, "radio"); q = im.getpixel((800, 90)); print("CARD", q, texts(RADIO)[:12])
+if not (q[0] > 100 and q[0] > q[2] + 40): fails.append(f"the picture is not on the music card: {q}")
+print("PHONE", texts(PHONE)); shot(PHONE, "helper2")
+if not any("Connected to your radio" in t for t in texts(PHONE)): fails.append("helper does not know it is connected")
+# Bluetooth drops on the phone and comes back.
+sh(PHONE, "svc bluetooth disable"); time.sleep(8); sh(RADIO, "logcat -c"); sh(PHONE, "svc bluetooth enable")
+t0 = time.time()
+while time.time() - t0 < 200 and "picture" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(5)
+ok = "connected, picture" in sh(RADIO, "logcat -d -s MalibuSong"); print("BACK after", round(time.time() - t0), "s", ok)
+if not ok: fails.append("did not find the phone again")
+for who in (RADIO, PHONE):
+    log = sh(who, "logcat -d"); c = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "AndroidRuntime" in l and "malibudrive" in l]
+    if c: i = log.splitlines().index(c[0]); print("CRASH", who, "\n".join(log.splitlines()[i:i + 14])); fails.append("crash on " + who)
+    if fails: print("LOG", who, "\n".join([l for l in log.splitlines() if re.search(r"Malibu|malibudrive|BtScan|Advertis|bt_l2c|L2cap", l)][-50:]))
+print("RESULT", "FAIL " + repr(fails) if fails else "PASS picture crossed over Bluetooth"); sys.exit(1 if fails else 0)

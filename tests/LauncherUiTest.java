@@ -271,6 +271,26 @@ public class LauncherUiTest {
         assertFalse("restarted without a sleep", Intro.due(activity, p));
     }
 
+    @Test public void songAndPictureCrossOverUnharmed() throws Exception {
+        byte[] picture = new byte[40_000];
+        new java.util.Random(4).nextBytes(picture);
+        java.io.ByteArrayOutputStream wire = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out = new java.io.DataOutputStream(wire);
+        SongWire.ping(out);
+        new SongWire("Kilo (feat. French Montana, Louie V Gutta & Yo Gotti)", null, "Jim Jones", picture).write(out);
+        new SongWire("No picture \u00e9", "Shown", null, null).write(out);
+        java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(wire.toByteArray()));
+        assertNull(SongWire.read(in));
+        SongWire first = SongWire.read(in);
+        assertEquals("Kilo (feat. French Montana, Louie V Gutta & Yo Gotti)", first.title);
+        assertArrayEquals(picture, first.picture);
+        assertEquals("Shown", SongWire.read(in).shownTitle);
+        for (byte[] bad : new byte[][] {{1, 2, 3, 4, 1}, {0x4D, 0x44, 0x53, 0x31, 9}, {0x4D, 0x44, 0x53, 0x31, 1, 0, 0, 0, 0, 0, 0, 0x7F, 0, 0, 0}}) {
+            try { SongWire.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bad))); fail(); }
+            catch (java.io.IOException expected) { }
+        }
+    }
+
     /** The owner's phone on 12-29 said "Standing in Kitchen" for "Standing In the Kitchen". */
     @Test public void aSongNamedALittleDifferentlyStillGetsItsCover() throws Exception {
         String reply = "{\"results\":[{\"trackName\":\"Down in the DM\",\"artistName\":\"Yo Gotti\",\"artworkUrl100\":\"https://a/100x100bb.jpg\"},"

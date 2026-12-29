@@ -37,6 +37,49 @@ final class Covers {
     private static final Map<String, Integer> KEPT = new HashMap<>();
     private static int misses;   // in a row without internet: ask less and less often
 
+    /** Songs that had no picture for lack of internet, found by themselves the next time there is some. */
+    private static final java.util.LinkedHashMap<String, String[]> WISHES = new java.util.LinkedHashMap<>();
+    private static boolean wishesRead, granting;
+
+    private static android.content.SharedPreferences store(Context c) { return c.getSharedPreferences("covers", 0); }
+
+    private static void readWishes(Context c) {
+        if (wishesRead) return;
+        wishesRead = true;
+        try {
+            JSONArray all = new JSONArray(store(c).getString("wishes", "[]"));
+            for (int i = 0; i < all.length(); i++) { JSONArray w = all.getJSONArray(i); WISHES.put(w.getString(0), new String[] {w.getString(1), w.getString(2)}); }
+        } catch (JSONException e) { /* starts afresh */ }
+    }
+
+    private static void wish(Context c, String key, String title, String artist, boolean add) {
+        readWishes(c);
+        if (add == WISHES.containsKey(key)) return;
+        if (add) WISHES.put(key, new String[] {title, artist}); else WISHES.remove(key);
+        if (WISHES.size() > 150) WISHES.remove(WISHES.keySet().iterator().next());
+        JSONArray all = new JSONArray();
+        for (Map.Entry<String, String[]> w : WISHES.entrySet()) all.put(new JSONArray().put(w.getKey()).put(w.getValue()[0]).put(w.getValue()[1]));
+        store(c).edit().putString("wishes", all.toString()).apply();
+    }
+
+    /** There is internet right now: one remembered song after another, without hurry. */
+    private static void grant(Context c) {
+        readWishes(c);
+        if (granting || WISHES.isEmpty()) return;
+        granting = true;
+        MAIN.postDelayed(() -> {
+            granting = false;
+            if (WISHES.isEmpty()) return;
+            Map.Entry<String, String[]> w = WISHES.entrySet().iterator().next();
+            String key = w.getKey(), title = w.getValue()[0], artist = w.getValue()[1];
+            wish(c, key, title, artist, false);
+            if (READY.get(key) != null || file(c, key).isFile()) { grant(c); return; }
+            Search s = new Search(c, key, title, artist, () -> {});
+            s.quiet = true;
+            s.start();
+        }, 3000);
+    }
+
     /** The cover if it is at hand; otherwise looks for it and runs onFound when it arrives. */
     static Bitmap get(Context context, String title, String artist, Runnable onFound) {
         if (title == null || artist == null || clean(title).isEmpty() || clean(artist).isEmpty()) return null;
@@ -89,8 +132,11 @@ final class Covers {
         int open = 2;
         volatile boolean done;
         boolean trouble, faceAsked;
+        volatile boolean quiet;     // not the song that is playing
+        final Context context;
 
         Search(Context context, String key, String title, String artist, Runnable onFound) {
+            this.context = context.getApplicationContext();
             saved = file(context, key);
             folder = saved.getParentFile();
             faceFile = file(context, "artist|" + first(artist));
@@ -127,7 +173,7 @@ final class Covers {
 
         private void ask(boolean second) {
             // The driver has skipped on: the newest song goes first.
-            if (!key.equals(latest)) { MAIN.post(() -> finish(null, true)); return; }
+            if (!quiet && !key.equals(latest)) { MAIN.post(() -> finish(null, true)); return; }
             Bitmap found = null;
             boolean failed = false;
             try {
@@ -150,10 +196,18 @@ final class Covers {
             open--;
             trouble |= failed;
             if (done) return;
-            if (cover != null) { done = true; misses = 0; READY.put(key, cover); onFound.run(); }
+            if (cover != null) {
+                done = true; misses = 0;
+                if (!quiet) READY.put(key, cover);
+                wish(context, key, title, artist, false);
+                onFound.run();
+                if (open >= 0) grant(context);
+            }
             // Both know no such song: do not ask again. No internet: soon.
             else if (open == 0 && !trouble && !faceAsked && FACES.get(first(artist)) == null) { faceAsked = true; WAIT.put(key, Long.MAX_VALUE); WORK.execute(this::askFace); }
+            else if (open == 0 && trouble && quiet) wish(context, key, title, artist, true);
             else if (open == 0) WAIT.put(key, trouble ? SystemClock.elapsedRealtime() + Math.min(60_000, 6_000L << Math.min(4, misses++)) : Long.MAX_VALUE);
+            if (open == 0 && trouble && !quiet && key.equals(latest)) wish(context, key, title, artist, true);
         }
     }
 

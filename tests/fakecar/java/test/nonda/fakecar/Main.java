@@ -60,12 +60,15 @@ public final class Main extends Activity {
             @Override public void onPlay() { state(PlaybackState.STATE_PLAYING); }
             @Override public void onPause() { state(PlaybackState.STATE_PAUSED); }
         });
+        // The owner's radio on 12-29: a real song name, but no picture with it.
+        boolean plain = getIntent().getBooleanExtra("plain", false);
+        if (plain) hu = false;
         android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
         paintCover(art, 0xFF8E1020, 0xFFE0703A);
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, hu ? "Android Auto" : "Test Song With A Long Name")
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, hu ? "Connected" : "Test Artist")
-                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, plain ? null : art)
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, hu ? 0 : 243000).build());
         state(PlaybackState.STATE_PLAYING);
         session.setActive(true);

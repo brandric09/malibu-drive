@@ -1,0 +1,312 @@
+package com.malibudrive.phone;
+
+import android.app.Notification;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothServerSocket;
+import android.bluetooth.BluetoothSocket;
+import android.bluetooth.le.AdvertiseCallback;
+import android.bluetooth.le.AdvertiseData;
+import android.bluetooth.le.AdvertiseSettings;
+import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelUuid;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import com.malibudrive.launcher.SongWire;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.HttpsURLConnection;
+
+/**
+ * Sends the playing song's name and picture to Malibu Drive on the car radio over Bluetooth. Works only
+ * while the phone is in the car. Reads no messages and no other notifications' text.
+ */
+public final class Songs extends NotificationListenerService {
+    private static final Uri CAR = Uri.parse("content://androidx.car.app.connection");
+    private static final int SIDE = 480;
+
+    static volatile Songs running;
+    static volatile String songState = "", carState = "", linkState = "";
+    static final AtomicInteger RADIOS = new AtomicInteger();
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private MediaSessionManager sessions;
+    private MediaController player;
+    private Offer offer;
+    private int asked;
+
+    /** The newest song; every connected radio waits here for a change. */
+    private static final Object NEW = new Object();
+    private static SongWire song;
+    private static int count;
+
+    private final MediaSessionManager.OnActiveSessionsChangedListener changed = this::pick;
+    private final MediaController.Callback playing = new MediaController.Callback() {
+        @Override public void onMetadataChanged(MediaMetadata m) { look(0); }
+        @Override public void onPlaybackStateChanged(PlaybackState s) { again(); }
+        @Override public void onSessionDestroyed() { again(); }
+    };
+    private final BroadcastReceiver outside = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { again(); }
+    };
+    private final Runnable tick = new Runnable() {
+        @Override public void run() { main.removeCallbacks(this); main.postDelayed(this, 60_000); again(); }
+    };
+
+    @Override public void onListenerConnected() {
+        running = this;
+        sessions = getSystemService(MediaSessionManager.class);
+        try { sessions.addOnActiveSessionsChangedListener(changed, me(), main); } catch (SecurityException e) { return; }
+        IntentFilter f = new IntentFilter("androidx.car.app.connection.action.CAR_CONNECTION_UPDATED");
+        f.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(outside, f, 2 /* RECEIVER_EXPORTED */); else registerReceiver(outside, f);
+        tick.run();
+    }
+
+    @Override public void onListenerDisconnected() {
+        running = null;
+        main.removeCallbacks(tick);
+        try { unregisterReceiver(outside); } catch (IllegalArgumentException e) { /* never registered */ }
+        if (sessions != null) sessions.removeOnActiveSessionsChangedListener(changed);
+        follow(null);
+        stopOffer();
+        linkState = "";
+    }
+
+    private ComponentName me() { return new ComponentName(this, Songs.class); }
+
+    /** Looks at everything afresh: the player, the car, Bluetooth. */
+    void again() {
+        try { if (sessions != null) pick(sessions.getActiveSessions(me())); } catch (SecurityException e) { return; }
+        boolean car = inCar();
+        BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter();
+        if (!allowed(this)) linkState = "Nearby devices is not allowed yet";
+        else if (b == null || !b.isEnabled()) linkState = "Bluetooth is off";
+        else if (!car) linkState = "Waiting until you are in the car";
+        else {
+            if (offer != null && offer.broken) stopOffer();
+            if (offer == null) { offer = new Offer(b); offer.start(); }
+            return;
+        }
+        stopOffer();
+    }
+
+    static boolean allowed(Context c) {
+        return Build.VERSION.SDK_INT < 31 || c.checkSelfPermission("android.permission.BLUETOOTH_CONNECT") == PackageManager.PERMISSION_GRANTED
+                && c.checkSelfPermission("android.permission.BLUETOOTH_ADVERTISE") == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Android Auto answers 0 for no car. Without an answer, a playing song has to do. */
+    private boolean inCar() {
+        try (Cursor c = getContentResolver().query(CAR, new String[] {"CarConnectionState"}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getColumnIndex("CarConnectionState") >= 0) {
+                boolean yes = c.getInt(c.getColumnIndex("CarConnectionState")) != 0;
+                carState = yes ? "Android Auto is on" : "Android Auto is not connected";
+                return yes;
+            }
+        } catch (RuntimeException e) { /* no Android Auto here */ }
+        carState = "Android Auto gives no answer";
+        PlaybackState s = player == null ? null : player.getPlaybackState();
+        return s != null && s.getState() == PlaybackState.STATE_PLAYING;
+    }
+
+    private void pick(List<MediaController> found) {
+        MediaController best = null;
+        if (found != null) for (MediaController c : found) {
+            PlaybackState s = c.getPlaybackState();
+            if (s != null && s.getState() == PlaybackState.STATE_PLAYING) { best = c; break; }
+            if (best == null) best = c;
+        }
+        if (best != null && player != null && best.getSessionToken().equals(player.getSessionToken())) return;
+        follow(best);
+    }
+
+    private void follow(MediaController next) {
+        if (player != null) player.unregisterCallback(playing);
+        player = next;
+        if (player != null) { player.registerCallback(playing, main); look(0); }
+    }
+
+    /** Some players bring the picture a moment after the name, so it is looked for a few times. */
+    private void look(int turn) {
+        MediaController from = player;
+        MediaMetadata m = from == null ? null : from.getMetadata();
+        if (m == null) return;
+        int mine = ++asked;
+        String title = m.getString(MediaMetadata.METADATA_KEY_TITLE), shown = m.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        String by = m.getString(MediaMetadata.METADATA_KEY_ARTIST);
+        if (title == null) title = shown;
+        if (title == null) return;
+        String name = title, artist = by == null ? m.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) : by;
+        work.execute(() -> {
+            byte[] picture = pack(find(m, from.getPackageName()));
+            main.post(() -> {
+                if (mine != asked) return;
+                songState = name + (picture == null ? ": no picture found" : ": picture ready");
+                SongWire now = new SongWire(name, shown, artist, picture);
+                synchronized (NEW) {
+                    if (song == null || !song.title.equals(now.title) || !song.artist.equals(now.artist) || !java.util.Arrays.equals(song.picture, now.picture)) {
+                        // A picture already sent for this song is not taken away again.
+                        if (song == null || now.picture.length > 0 || !song.title.equals(now.title) || !song.artist.equals(now.artist)) { song = now; count++; NEW.notifyAll(); }
+                    }
+                }
+                HelperActivity.refresh();
+            });
+            if (picture == null && turn < 4) main.postDelayed(() -> { if (mine == asked && player == from) look(turn + 1); }, 1200L * (turn + 1));
+        });
+    }
+
+    private Bitmap find(MediaMetadata m, String app) {
+        for (String key : new String[] {MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
+            Bitmap b = m.getBitmap(key);
+            if (b != null && b.getWidth() >= 48) return b;
+        }
+        for (String key : new String[] {MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI}) {
+            String at = m.getString(key);
+            Bitmap b = at == null ? null : load(at);
+            if (b != null) return b;
+        }
+        // The player's own notification shows it too.
+        try {
+            StatusBarNotification[] all = getActiveNotifications();
+            if (all != null) for (StatusBarNotification n : all) if (app.equals(n.getPackageName()) && n.getNotification().extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+                Drawable d = n.getNotification().getLargeIcon() == null ? null : n.getNotification().getLargeIcon().loadDrawable(this);
+                if (d instanceof BitmapDrawable) return ((BitmapDrawable) d).getBitmap();
+            }
+        } catch (RuntimeException e) { /* access was just withdrawn */ }
+        return null;
+    }
+
+    private Bitmap load(String at) {
+        try {
+            byte[] data;
+            if (at.startsWith("content://")) try (InputStream in = getContentResolver().openInputStream(Uri.parse(at))) { data = all(in); }
+            else if (at.startsWith("https://")) {
+                HttpsURLConnection c = (HttpsURLConnection) new URL(at).openConnection();
+                c.setConnectTimeout(6000); c.setReadTimeout(6000);
+                try (InputStream in = c.getInputStream()) { data = all(in); } finally { c.disconnect(); }
+            } else return null;
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, Math.min(o.outWidth, o.outHeight) / SIDE)));
+            return BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        } catch (IOException | RuntimeException | OutOfMemoryError e) { return null; }
+    }
+
+    private static byte[] all(InputStream in) throws IOException {
+        if (in == null) throw new IOException("nothing there");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[16 * 1024];
+        for (int n; (n = in.read(b)) > 0; ) { out.write(b, 0, n); if (out.size() > 5 * 1024 * 1024) throw new IOException("too large"); }
+        return out.toByteArray();
+    }
+
+    /** Small enough to cross in about a second. */
+    private static byte[] pack(Bitmap b) {
+        if (b == null) return null;
+        try {
+            if (b.getConfig() == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false);
+            float s = Math.min(1f, (float) SIDE / Math.min(b.getWidth(), b.getHeight()));
+            Bitmap small = s < 1 ? Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s), true) : b;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            return small.compress(Bitmap.CompressFormat.JPEG, 82, out) ? out.toByteArray() : null;
+        } catch (RuntimeException | OutOfMemoryError e) { return null; }   // the player threw its picture away
+    }
+
+    private void stopOffer() { if (offer != null) offer.close(); offer = null; }
+
+    /** Announces the helper and answers the radio, on both kinds of Bluetooth. */
+    private final class Offer {
+        final BluetoothAdapter adapter;
+        volatile boolean closed, broken;
+        BluetoothServerSocket near, classic;
+        BluetoothLeAdvertiser said;
+        final AdvertiseCallback heard = new AdvertiseCallback() {
+            @Override public void onStartFailure(int error) { if (error != ADVERTISE_FAILED_ALREADY_STARTED) { linkState = "Bluetooth announce failed (" + error + ")"; broken = true; } }
+        };
+
+        Offer(BluetoothAdapter adapter) { this.adapter = adapter; }
+
+        void start() {
+            linkState = "Ready for the radio";
+            try {
+                near = adapter.listenUsingInsecureL2capChannel();
+                int psm = near.getPsm();
+                answer(near);
+                said = adapter.getBluetoothLeAdvertiser();
+                if (said != null) said.startAdvertising(new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+                                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM).setConnectable(true).setTimeout(0).build(),
+                        new AdvertiseData.Builder().setIncludeDeviceName(false).setIncludeTxPowerLevel(false)
+                                .addServiceData(new ParcelUuid(SongWire.ID), new byte[] {SongWire.VERSION, (byte) (psm >> 8), (byte) psm}).build(), heard);
+            } catch (IOException | RuntimeException e) { linkState = "Bluetooth trouble: " + e.getClass().getSimpleName(); }
+            try { classic = adapter.listenUsingInsecureRfcommWithServiceRecord("Malibu Song", SongWire.ID); answer(classic); }
+            catch (IOException | RuntimeException e) { /* the first way is enough */ }
+            if (near == null && classic == null) broken = true;
+        }
+
+        private void answer(BluetoothServerSocket door) {
+            new Thread(() -> {
+                while (!closed) {
+                    try { serve(door.accept()); }
+                    catch (IOException e) { if (!closed) broken = true; return; }
+                }
+            }, "malibu-door").start();
+        }
+
+        private void serve(BluetoothSocket radio) {
+            if (RADIOS.get() >= 2) { try { radio.close(); } catch (IOException e) { /* gone */ } return; }
+            RADIOS.incrementAndGet();
+            HelperActivity.refresh();
+            new Thread(() -> {
+                try (BluetoothSocket s = radio; DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 32 * 1024))) {
+                    int sent = -1;
+                    while (!closed) {
+                        SongWire now = null;
+                        synchronized (NEW) {
+                            if (count == sent || song == null) NEW.wait(10_000);
+                            if (count != sent && song != null) { now = song; sent = count; }
+                        }
+                        if (now != null) now.write(out); else SongWire.ping(out);
+                    }
+                } catch (IOException | InterruptedException e) { /* the radio left */ }
+                finally { RADIOS.decrementAndGet(); HelperActivity.refresh(); }
+            }, "malibu-radio").start();
+        }
+
+        void close() {
+            closed = true;
+            try { if (said != null) said.stopAdvertising(heard); } catch (RuntimeException e) { /* Bluetooth is off */ }
+            for (BluetoothServerSocket s : new BluetoothServerSocket[] {near, classic}) if (s != null) try { s.close(); } catch (IOException e) { /* closed */ }
+            synchronized (NEW) { NEW.notifyAll(); }
+        }
+    }
+}

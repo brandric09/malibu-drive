@@ -14,7 +14,7 @@ jobs:
       - name: Android 11 platform and build tools
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-30" "build-tools;34.0.0" >/dev/null || test -f "$ANDROID_HOME/platforms/android-30/android.jar"
       - name: Build
-        run: ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0" bash build.sh && ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0" bash tests/fakecar/build.sh
+        run: ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0" bash build.sh && ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0" bash tests/fakecar/build.sh && ANDROID_JAR="$ANDROID_HOME/platforms/android-30/android.jar" ANDROID_BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0" bash phone/build.sh
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository, key: "robolectric-4.18-sdk30" }
       - name: Screen tests
@@ -42,4 +42,4 @@ jobs:
         run: |
           cp build/Malibu_Drive_TEST.apk Malibu_Drive.apk
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Malibu Drive (test)" --notes "Latest APK that passed the checks."
-          gh release upload latest Malibu_Drive.apk --clobber
+          gh release upload latest Malibu_Drive.apk build/Malibu_Song_Helper.apk --clobber

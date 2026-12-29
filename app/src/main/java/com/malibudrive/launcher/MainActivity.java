@@ -213,6 +213,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         handler.postDelayed(() -> { if (resumed) showRoute(); }, 2600);
         autoCheckCar();
         videoNext = false;
+        if (phoneSong == null) { phoneSong = new PhoneSong(this, () -> { if (resumed) showSong(); }); phoneSong.start(); }
+        phoneSong.want(phoneOn(), true);
         if (liveMap != null) liveMap.back();
         if (songAccess()) MediaAccess.wake(this);
         watchMusic();
@@ -232,6 +234,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     @Override protected void onPause() {
         resumed = false;
+        if (phoneSong != null) phoneSong.want(phoneOn(), false);   // stays connected, but does not search
         // Android Auto and CarPlay need the video decoder; behind anything else the map keeps running.
         if (liveMap != null) liveMap.away(!videoNext);
         stopWatchingMusic();
@@ -282,6 +285,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         unregisterReceiver(screenPower);
         unregisterReceiver(zlink);
         outside.close();
+        if (phoneSong != null) phoneSong.close();
         if (liveMap != null) liveMap.close();
         if (openDialog != null && openDialog.isShowing()) openDialog.dismiss();
         super.onDestroy();
@@ -636,6 +640,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
     private LinearLayout routeCard;
     private LiveMap liveMap;
     private TextView mapNote;
+    private PhoneSong phoneSong;
     /** The next screen is Android Auto or CarPlay. */
     private boolean videoNext;
     private long phoneSince;
@@ -658,6 +663,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             handler.removeCallbacks(this);
             if (!resumed) return;
             handler.postDelayed(this, 4000);
+            if (phoneSong != null) phoneSong.want(phoneOn(), true);
             if (songAccess()) MediaAccess.wake(MainActivity.this);
             showRoute();
             if (headunitRunning() && MediaAccess.songName == null && songLess != songHint()) showSong();
@@ -742,7 +748,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
         return "Android Auto: " + (phoneOn() ? "connected" : "not connected") + "\nPhone's map: " + map
                 + "\nDirections: " + (MediaAccess.route != null ? "working" : prefs.getBoolean("directions_seen", false) ? "received before" : "never received")
                 + "\nSong names: " + (!songAccess() ? "off" : !MediaAccess.running() ? "stopped" : MediaAccess.songName != null ? "working" : "on, no song from the phone")
-                + "\nSong picture: " + MediaAccess.sent;
+                + "\nSong picture: " + MediaAccess.sent
+                + "\nPhone helper: " + PhoneSong.status();
     }
 
     private static final String[] OFFLINE_GPS = {"com.here.app.maps", "app.organicmaps", "app.organicmaps.web", "app.comaps", "net.osmand"};
@@ -777,6 +784,14 @@ public final class MainActivity extends Activity implements SensorEventListener 
                         + "3. Disconnect Android Auto and connect it again\n\nRight now\n" + phoneCheck())
                 .setPositiveButton("Open Headunit", (d, w) -> launchPackage(HeadunitRoute.PACKAGE))
                 .setNegativeButton("Later", null).show();
+    }
+
+    private void songHelp() {
+        dialog().setTitle("Song pictures without a hotspot")
+                .setMessage("Android Auto often leaves the picture out. A small helper app on your phone sends it over Bluetooth.\n\nOnce, on your phone:\n\n"
+                        + "1. In the browser open github.com/brandric09/malibu-drive/releases\n2. Download Malibu_Song_Helper.apk and install it\n3. Open it and turn on both steps\n\nRight now\nPhone helper: "
+                        + PhoneSong.status() + "\nSong picture from Android Auto: " + MediaAccess.sent)
+                .setPositiveButton("OK", null).show();
     }
 
     private LinearLayout turnBar, tripBar;
@@ -971,7 +986,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13", "com.malibudrive.home14"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -1115,6 +1130,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             cover = title != null && title.equals(MediaAccess.songName) ? MediaAccess.songCover : null;
         songFromNotice = fromNotice;
         if (cover != null && real) Covers.keep(this, title, by, cover);
+        // The helper on the phone fills the gap without any internet.
+        if (cover == null && real) cover = PhoneSong.picture(title);
         // Neither sent one: look it up by name.
         if (cover == null && real) cover = Covers.get(this, title, by, () -> { if (resumed) showSong(); });
         coverless = real && (cover == null || Covers.face(cover, by));
@@ -1443,7 +1460,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 2.2",
+            setting(page, "Uninstall Malibu Drive", "This is version 2.3",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
@@ -1475,6 +1492,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
             section(page, "PHONE");
             setting(page, "Bluetooth", "Pair or remove phones", v -> openBluetoothSettings());
             setting(page, "Route and map from your phone", "Setup, and a check of what the phone sends", v -> directionsHelp());
+            setting(page, "Song pictures from your phone", "Phone helper: " + PhoneSong.status(), v -> songHelp());
             setting(page, "Offline GPS", "Directions with no internet at all", v -> offlineHelp());
             setting(page, "Apple CarPlay", "Opens the radio's ZLink app", v -> openShortcut("carplay", "Choose your CarPlay app"));
             page.addView(note("Use the Android Auto or iPhone button on the home screen. Contacts are synced and removed by the radio's own Bluetooth."));
