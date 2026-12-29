@@ -289,7 +289,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
                     if (joins == 0) main.post(() -> { if (player == this) dropStill(); });
                 }
                 catch (Exception e) { if (!closed && received > 0) say("Map stopped: " + e.getClass().getSimpleName()); wait = 1000; }
-                finally { log("ended after " + received + " bytes, " + frames + " pictures"); release(); log("released"); }
+                finally { if (frames > 0) log("ended after " + received + " bytes, " + frames + " pictures"); release(); }
                 if (shown) { shown = false; joins = 0; main.post(() -> { if (player == this) setLive(false); }); }
                 if (!closed) try { sleep(wait); } catch (InterruptedException e) { break; }
             }

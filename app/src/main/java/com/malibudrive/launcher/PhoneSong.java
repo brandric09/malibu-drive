@@ -47,6 +47,12 @@ final class PhoneSong extends Thread {
 
     static String status() { return status; }
 
+    private static void say(String now) {
+        if (now.equals(status)) return;
+        status = now;
+        android.util.Log.i("MalibuSong", now);
+    }
+
     /** The picture of this song, when the phone sent it. */
     static Bitmap picture(String song) {
         return picture != null && song != null && (Covers.sameSong(title, song, true) || Covers.sameSong(shownTitle, song, true)) ? picture : null;
@@ -75,12 +81,12 @@ final class PhoneSong extends Thread {
         while (!closed) try {
             if (!wanted || !looking) { rest(60_000); continue; }
             BluetoothAdapter radio = BluetoothAdapter.getDefaultAdapter();
-            if (radio == null) { status = "this radio gives apps no Bluetooth"; rest(300_000); continue; }
-            if (!radio.isEnabled()) { status = "Bluetooth is off on the radio"; rest(15_000); continue; }
+            if (radio == null) { say("this radio gives apps no Bluetooth"); rest(300_000); continue; }
+            if (!radio.isEnabled()) { say("Bluetooth is off on the radio"); rest(15_000); continue; }
             BluetoothSocket s = nearby(radio);
             if (s == null && !closed && wanted) s = paired(radio);
             if (s == null) {
-                if (!status.startsWith("this radio")) status = "helper not found";
+                if (!status.startsWith("this radio")) say("helper not found");
                 rest(Math.min(120_000, 6_000L << Math.min(5, misses++)));
                 continue;
             }
@@ -88,8 +94,8 @@ final class PhoneSong extends Thread {
             listen(s);
             rest(2_000);
         } catch (InterruptedException e) { /* closed, or asked again */ }
-        catch (SecurityException e) { status = "the radio does not allow it"; pause(); }
-        catch (RuntimeException e) { status = "Bluetooth trouble: " + e.getClass().getSimpleName(); pause(); }
+        catch (SecurityException e) { say("the radio does not allow it"); pause(); }
+        catch (RuntimeException e) { say("Bluetooth trouble: " + e.getClass().getSimpleName()); pause(); }
     }
 
     private void pause() { try { rest(60_000); } catch (InterruptedException e) { /* closed */ } }
@@ -106,7 +112,7 @@ final class PhoneSong extends Thread {
                 byte[] said = record == null ? null : record.getServiceData(id);
                 if (said != null && said.length >= 3 && said[0] == SongWire.VERSION) found.offer(r);
             }
-            @Override public void onScanFailed(int error) { status = "Bluetooth search failed (" + error + ")"; }
+            @Override public void onScanFailed(int error) { say("Bluetooth search failed (" + error + ")"); }
         };
         ScanResult r;
         scanner.startScan(null, new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), seen);
@@ -117,7 +123,7 @@ final class PhoneSong extends Thread {
         try {
             BluetoothSocket s = r.getDevice().createInsecureL2capChannel((said[1] & 255) << 8 | said[2] & 255);
             return open(s);
-        } catch (IOException e) { status = "helper found, but no connection"; return null; }
+        } catch (IOException e) { say("helper found, but no connection"); return null; }
     }
 
     /** The other way, for a phone that is paired with this radio. */
@@ -139,19 +145,17 @@ final class PhoneSong extends Thread {
     }
 
     private void listen(BluetoothSocket s) {
-        status = "connected";
-        android.util.Log.i("MalibuSong", "connected");
+        say("connected");
         try (BluetoothSocket open = s; DataInputStream in = new DataInputStream(new BufferedInputStream(open.getInputStream(), 16 * 1024))) {
             while (!closed && wanted) take(SongWire.read(in));
         } catch (IOException e) { /* the phone left */ }
-        finally { socket = null; status = "helper went away"; }
+        finally { socket = null; say("helper went away"); }
     }
 
     private void take(SongWire song) {
         if (song == null) return;
         Bitmap b = song.picture.length == 0 ? null : BitmapFactory.decodeByteArray(song.picture, 0, song.picture.length);
-        status = b == null ? "connected, no picture for this song" : "connected, picture " + b.getWidth() + " x " + b.getHeight();
-        android.util.Log.i("MalibuSong", status);
+        say(b == null ? "connected, no picture for this song" : "connected, picture " + b.getWidth() + " x " + b.getHeight());
         MAIN.post(() -> {
             title = song.title; shownTitle = song.shownTitle; picture = b;
             if (b != null) {
