@@ -266,6 +266,7 @@ sample = "tests/live_map_720.h264"
 for c in list(clients):
     try: c.shutdown(socket.SHUT_RDWR)
     except OSError: pass
+    c.close()
 time.sleep(.2); q = card_pixel(); print("BROKEN", q)
 if not (q[0] > 170 and q[1] < 120): fails.append(f"no picture while the map joins again: {q}")
 time.sleep(7); q = card_pixel(); print("LIVE720", q, len(clients)); shot("live720")

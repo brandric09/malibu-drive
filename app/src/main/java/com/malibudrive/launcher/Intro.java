@@ -19,7 +19,7 @@ import java.io.IOException;
  * and always leaves: at its end, on a touch, on any error, or after a few seconds.
  */
 final class Intro extends FrameLayout implements TextureView.SurfaceTextureListener {
-    private static final long LONGEST = 7000, ASLEEP = 60_000;
+    private static final long LONGEST = 6000, LONGEST_WAIT = 10_000, ASLEEP = 60_000;
     private static boolean checked;
     private static long offSince;
     private static long wokeAt = -1;
@@ -32,7 +32,9 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
     static void then(Runnable r) { if (showing) after = r; else r.run(); }
     static boolean showing() { return showing; }
     private MediaPlayer player;
-    private boolean leaving;
+    private final TextureView screen;
+    private boolean leaving, again;
+    private final Runnable tooLong = () -> leave(true);
 
     /** The radio's screen went off or came on; a short dark moment is not a new start of the car. */
     static void screen(boolean on) {
@@ -46,9 +48,16 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
         long asleep = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
         boolean woke = wokeAt >= 0 && SystemClock.elapsedRealtime() - wokeAt < 20_000
                 || slept >= 0 && asleep - slept > ASLEEP;
+        int boot = Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        // Many radios only sleep while the car is off, and close the launcher meanwhile. The sleep
+        // measured before that is on record, so waking still counts as a start.
+        if (slept < 0 && boot == prefs.getInt("intro_boot", -1)) {
+            long before = prefs.getLong("intro_slept", -1);
+            woke |= before >= 0 && asleep - before > ASLEEP;
+        }
+        if (slept < 0 || asleep - slept > 1000) prefs.edit().putLong("intro_slept", asleep).apply();
         slept = asleep;
         wokeAt = -1;
-        int boot = Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
         boolean started = !checked && boot != prefs.getInt("intro_boot", -1);
         checked = true;
         if (started) prefs.edit().putInt("intro_boot", boot).apply();
@@ -69,11 +78,11 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
         super(a);
         setBackgroundColor(Color.BLACK);
         setContentDescription("Start-up animation. Touch to skip.");
-        TextureView screen = new TextureView(a);
+        screen = new TextureView(a);
         screen.setSurfaceTextureListener(this);
         addView(screen, new LayoutParams(-1, -1));
         setOnClickListener(v -> leave(true));
-        postDelayed(() -> leave(true), LONGEST);
+        postDelayed(tooLong, LONGEST_WAIT);   // a radio that has just started is slow to open a video
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) {
@@ -83,9 +92,17 @@ final class Intro extends FrameLayout implements TextureView.SurfaceTextureListe
             player = new MediaPlayer();
             player.setDataSource(clip.getFileDescriptor(), clip.getStartOffset(), clip.getLength());
             player.setSurface(surface);
-            player.setOnPreparedListener(MediaPlayer::start);
+            player.setOnPreparedListener(p -> { p.start(); removeCallbacks(tooLong); postDelayed(tooLong, LONGEST); });
             player.setOnCompletionListener(p -> leave(true));
-            player.setOnErrorListener((p, what, more) -> { leave(false); return true; });
+            player.setOnErrorListener((p, what, more) -> {
+                // Right after starting, the radio's video part may not be ready. One more try.
+                if (again || leaving) { leave(false); return true; }
+                again = true;
+                p.release();
+                player = null;
+                postDelayed(() -> { if (!leaving && t == screen.getSurfaceTexture()) onSurfaceTextureAvailable(t, w, h); else leave(false); }, 1500);
+                return true;
+            });
             player.prepareAsync();
         } catch (IOException | RuntimeException e) { leave(false); }
         finally { surface.release(); }

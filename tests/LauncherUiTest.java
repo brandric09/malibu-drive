@@ -253,6 +253,24 @@ public class LauncherUiTest {
         }
     }
 
+    /** The radio only slept while the car was off, and closed the launcher meanwhile. */
+    @Test public void theStartUpClipPlaysAfterASleepThatClosedTheLauncher() throws Exception {
+        android.content.SharedPreferences p = activity.getSharedPreferences("intro-test", 0);
+        long asleep = android.os.SystemClock.elapsedRealtime() - android.os.SystemClock.uptimeMillis();
+        for (String f : new String[] {"slept", "wokeAt"}) {
+            java.lang.reflect.Field field = Intro.class.getDeclaredField(f);
+            field.setAccessible(true);
+            field.setLong(null, -1);
+        }
+        p.edit().putInt("intro_boot", 0).putLong("intro_slept", asleep - 90_000).commit();
+        assertTrue(Intro.due(activity, p));
+        assertFalse("only once per start", Intro.due(activity, p));
+        java.lang.reflect.Field slept = Intro.class.getDeclaredField("slept");
+        slept.setAccessible(true);
+        slept.setLong(null, -1);
+        assertFalse("restarted without a sleep", Intro.due(activity, p));
+    }
+
     /** The reader missed the song's notice: it is picked up from those still showing. */
     @Test public void aMissedSongIsPickedUp() {
         MediaAccess service = Robolectric.setupService(MediaAccess.class);
