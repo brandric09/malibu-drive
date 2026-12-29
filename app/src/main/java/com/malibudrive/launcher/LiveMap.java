@@ -56,6 +56,8 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
 
     private final Runnable letGo = () -> { if (!onScreen()) stop(); };
     private final Runnable stillOver = this::dropStill;
+    private boolean arriving;                 // pictures come, but none worth showing yet
+    private final Runnable showAnyway = () -> setLive(true);
 
     LiveMap(Context context, Runnable onChange) {
         super(context);
@@ -150,7 +152,17 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
         setLive(false);
     }
 
+    /** The first pictures can be plain black. Until a real one is there, the last map stays on the card. */
+    private void arrived() {
+        if (live) return;
+        arriving = true;
+        main.removeCallbacks(showAnyway);
+        main.postDelayed(showAnyway, 2500);
+    }
+
     private void setLive(boolean now) {
+        arriving = false;
+        main.removeCallbacks(showAnyway);
         if (live == now) return;
         if (!now && drawing) keepPicture();
         live = now;
@@ -159,7 +171,8 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
         long left = still.getDrawable() == null ? 0 : STILL_MS - (SystemClock.elapsedRealtime() - pictureAt);
         standIn = !now && left > 0;
         if (!now) main.postDelayed(stillOver, Math.max(0, left));
-        view.setAlpha(now ? 1f : 0.01f);
+        view.animate().cancel();
+        if (now) view.animate().alpha(1f).setDuration(180); else view.setAlpha(0.01f);
         onChange.run();
     }
 
@@ -199,7 +212,15 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
         update();
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) { fit(); }
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture t) {}
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture t) {
+        if (!arriving || live) return;
+        Bitmap small = null;
+        try { small = view.getBitmap(64, 36); } catch (RuntimeException | OutOfMemoryError e) { /* shown after a moment anyway */ }
+        if (small == null) return;
+        boolean real = !Covers.blank(small);
+        small.recycle();
+        if (real) setLive(true);
+    }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture t) {
         drawing = false;
         return t != kept;   // the kept one is used again on the next home screen
@@ -364,7 +385,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
             int newest = held;
             held = -1;
             codec.releaseOutputBuffer(newest, true);
-            if (!shown) { shown = true; main.post(() -> { if (player == this) setLive(true); }); }
+            if (!shown) { shown = true; main.post(() -> { if (player == this) arrived(); }); }
         }
 
         private void release() {

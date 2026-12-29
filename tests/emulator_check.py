@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home13"
+PKG = "com.malibudrive.home14"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -210,7 +210,10 @@ if colours < 1500: fails.append(f"cover was not found online: {colours} colours"
 adb("uninstall", "com.andrerinas.headunitrevived"); adb("shell", "am", "start", "-W", "-n", "test.nonda.fakecar/.Main"); time.sleep(3)
 # The live map: the same raw stream Open Headunit serves on port 5000, looped from a sample file.
 import socket, threading
-stop = threading.Event(); clients = []; sample = "tests/live_map.h264"
+stop = threading.Event(); clients = []; black_first = False; sample = "tests/live_map.h264"
+def units(path):
+    raw = open(path, "rb").read().replace(b"\0\0\0\1", b"\0\0\1")
+    return [b"\0\0\0\1" + n for n in raw.split(b"\0\0\1") if n]
 def serve(sock):
     while not stop.is_set():
         try: c, _ = sock.accept()
@@ -223,8 +226,11 @@ def serve(sock):
             pictures = [n for n in nals if n[4] & 31 in (1, 5)]
             try:
                 # Open Headunit's order: instructions once, then mid-stream, then bare key pictures.
+                if black_first:
+                    # The owner's radio, 12-29: about a quarter second of black before the first real map.
+                    for n in units("tests/live_map_black.h264"): c.sendall(n); time.sleep(1 / 30)
                 c.sendall(sets)
-                queue = pictures[10:30]
+                queue = pictures[30:60] if black_first else pictures[10:30]
                 while not stop.is_set():
                     for n in queue: c.sendall(n); time.sleep(1 / 30)
                     queue = pictures[30:60]
@@ -277,6 +283,17 @@ print("EDGES", green)
 if not [x for x in green if x < 40] or not [x for x in green if 600 < x < 700]: fails.append(f"the sides of the phone's map are cut: {green}")
 if not (q[0] > 170 and q[1] < 120): fails.append(f"1280x720 map not drawn: {q}")
 if len(clients) == joined: fails.append("map did not join again")
+# Joining again when the first pictures are plain black: the card must never turn black.
+black_first = True
+for c in list(clients):
+    try: c.shutdown(socket.SHUT_RDWR)
+    except OSError: pass
+    c.close()
+seen = []; until = time.time() + 6
+while time.time() < until: seen.append(pixels().getpixel((200, 350)))
+print("BLACK FIRST", len(seen), [s for s in seen if max(s) < 60])
+if [s for s in seen if max(s) < 60]: fails.append("map card turned black while joining again")
+black_first = False
 # Behind another screen for long, the video decoder is given back.
 adb("shell", "am", "start", "-W", "-n", "com.android.settings/.Settings"); time.sleep(50)
 before_long = len(clients)

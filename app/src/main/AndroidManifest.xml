@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.malibudrive.launcher"
-    android:versionCode="21"
-    android:versionName="2.1-test">
+    android:versionCode="22"
+    android:versionName="2.2-test">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -30,6 +30,7 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Home"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape"

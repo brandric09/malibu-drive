@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Home" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowAnimationStyle">@style/Still</item>
+    </style>
+    <!-- The radio's own way home fades the last app to black and only then brings this screen in. -->
+    <style name="Still" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/stay</item>
+        <item name="android:activityOpenExitAnimation">@anim/stay</item>
+        <item name="android:activityCloseEnterAnimation">@anim/stay</item>
+        <item name="android:activityCloseExitAnimation">@anim/stay</item>
+        <item name="android:taskOpenEnterAnimation">@anim/stay</item>
+        <item name="android:taskOpenExitAnimation">@anim/stay</item>
+        <item name="android:taskCloseEnterAnimation">@anim/stay</item>
+        <item name="android:taskCloseExitAnimation">@anim/stay</item>
+        <item name="android:taskToFrontEnterAnimation">@anim/stay</item>
+        <item name="android:taskToFrontExitAnimation">@anim/stay</item>
+        <item name="android:taskToBackEnterAnimation">@anim/stay</item>
+        <item name="android:taskToBackExitAnimation">@anim/stay</item>
+        <item name="android:wallpaperOpenEnterAnimation">@anim/stay</item>
+        <item name="android:wallpaperOpenExitAnimation">@anim/stay</item>
+        <item name="android:wallpaperCloseEnterAnimation">@anim/stay</item>
+        <item name="android:wallpaperCloseExitAnimation">@anim/stay</item>
+        <item name="android:wallpaperIntraOpenEnterAnimation">@anim/stay</item>
+        <item name="android:wallpaperIntraOpenExitAnimation">@anim/stay</item>
+        <item name="android:wallpaperIntraCloseEnterAnimation">@anim/stay</item>
+        <item name="android:wallpaperIntraCloseExitAnimation">@anim/stay</item>
+    </style>
+</resources>

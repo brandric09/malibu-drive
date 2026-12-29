@@ -271,6 +271,19 @@ public class LauncherUiTest {
         assertFalse("restarted without a sleep", Intro.due(activity, p));
     }
 
+    /** The owner's phone on 12-29 said "Standing in Kitchen" for "Standing In the Kitchen". */
+    @Test public void aSongNamedALittleDifferentlyStillGetsItsCover() throws Exception {
+        String reply = "{\"results\":[{\"trackName\":\"Down in the DM\",\"artistName\":\"Yo Gotti\",\"artworkUrl100\":\"https://a/100x100bb.jpg\"},"
+                + "{\"trackName\":\"Standing In the Kitchen\",\"artistName\":\"Someone\",\"artworkUrl100\":\"https://b/100x100bb.jpg\"},"
+                + "{\"trackName\":\"Standing In the Kitchen\",\"artistName\":\"Yo Gotti\",\"artworkUrl100\":\"https://c/100x100bb.jpg\"}]}";
+        assertEquals("https://c/400x400bb.jpg", Covers.pick(reply, "Standing in Kitchen", "Yo Gotti"));
+        assertNull(Covers.pick(reply, "Kitchen", "Yo Gotti"));
+        assertNull(Covers.pick(reply, "The", "Yo Gotti"));
+        String faces = "{\"data\":[{\"name\":\"Yo Gotti Jr\",\"picture_big\":\"https://x/1.jpg\"},{\"name\":\"Yo Gotti\",\"picture_big\":\"https://x/2.jpg\"}]}";
+        assertEquals("https://x/2.jpg", Covers.pickFace(faces, "Yo Gotti, Moneybagg Yo"));
+        assertNull(Covers.pickFace("{\"data\":[{\"name\":\"Yo Gotti\",\"picture_big\":\"https://x/images/artist//500.jpg\"}]}", "Yo Gotti"));
+    }
+
     /** The reader missed the song's notice: it is picked up from those still showing. */
     @Test public void aMissedSongIsPickedUp() {
         MediaAccess service = Robolectric.setupService(MediaAccess.class);

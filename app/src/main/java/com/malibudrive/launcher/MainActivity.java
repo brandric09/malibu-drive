@@ -210,6 +210,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showOutside();
         handler.removeCallbacks(askHeadunit);
         handler.postDelayed(askHeadunit, 300);
+        handler.postDelayed(() -> { if (resumed) showRoute(); }, 2600);
         autoCheckCar();
         videoNext = false;
         if (liveMap != null) liveMap.back();
@@ -831,7 +832,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (video && !prefs.getBoolean("live_seen", false)) prefs.edit().putBoolean("live_seen", true).apply();
         if (streets != null) streets.noInternetWords(!phoneOn() ? "The map needs internet"
                 : coming() ? "Loading your phone's map..." : "No internet. Tap to use your phone's map");
-        mapNote.setVisibility(liveMap.waiting() ? View.VISIBLE : View.GONE);
+        mapNote.setVisibility(liveMap.waiting() && SystemClock.elapsedRealtime() - phoneSince > 2500 ? View.VISIBLE : View.GONE);
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
         navShortcut.setVisibility(video || route != null || phoneOn() && coming() ? View.GONE : View.VISIBLE);
         // The phone's map brings its own directions and arrival time.
@@ -970,7 +971,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -1113,9 +1114,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (cover != null && !fromNotice && Covers.blank(cover))
             cover = title != null && title.equals(MediaAccess.songName) ? MediaAccess.songCover : null;
         songFromNotice = fromNotice;
+        if (cover != null && real) Covers.keep(this, title, by, cover);
         // Neither sent one: look it up by name.
         if (cover == null && real) cover = Covers.get(this, title, by, () -> { if (resumed) showSong(); });
-        coverless = real && cover == null;
+        coverless = real && (cover == null || Covers.face(cover, by));
         soundOn = fromNotice && sound();
         if (cover != null) {
             songArt.setPadding(0, 0, 0, 0);
@@ -1127,8 +1129,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
             songArt.setImageDrawable(new LineIcon(iphoneCard ? "iphone" : "music", 0xD9FFFFFF, dp(84)));
         }
         songKnown = known;
-        coverNote.setVisibility(coverless && fromNotice ? View.VISIBLE : View.GONE);
-        coverNote.setText("none".equals(MediaAccess.sent) ? "Your phone sent no picture" : "Your phone's picture: " + MediaAccess.sent);
+        coverNote.setVisibility(coverless && cover == null && (fromNotice || standIn || headunitRunning()) ? View.VISIBLE : View.GONE);
+        coverNote.setText("none".equals(MediaAccess.sent) || !fromNotice ? "Your phone sent no picture" : "Your phone's picture: " + MediaAccess.sent);
         songTick.run();
         songTitle.setText(known ? title : "Your music");
         songArtist.setText(!known ? (songAccess() ? "Tap to open" : "Tap to turn on song names") : artist == null ? "" : artist);
@@ -1441,7 +1443,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 2.1",
+            setting(page, "Uninstall Malibu Drive", "This is version 2.2",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");
