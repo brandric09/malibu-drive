@@ -273,3 +273,7 @@ FOUND BY THE NEW TEST, also in 1.9 and before: after a broken link the old pictu
 
 TESTED AND RELEASED 2.0 (12-29): run 52602200362 success (28b6c27), 41 screen tests, emulator PASS, sha256 c7098018…, com.malibudrive.home12. Also fixed: the map could run seconds late after a busy moment; now only the newest picture is drawn. NOT INSTALLED ON THE RADIO YET.
 NEXT: owner installs while parked, turns the two switches on again (song names in Android settings; Share navigation with apps > Malibu Drive), sets Stream size 1280x720, reconnects. OPEN: song cause unconfirmed; does the start-up clip play when the radio turns on.
+
+## Checkpoint 2026-12-29 14:45 CST: 2.1
+OWNER PHOTOS (2.0 on the radio, 14:37): map sharp at 1280x720, song, cover and time shown. Speed sign cut at the right edge.
+FOUND: our 1.53:1 card trimmed about 3% off each side of the phone's 16:9 picture. CHANGES: map card wider, picture never trimmed; emulator checks both edges. Package com.malibudrive.home13.

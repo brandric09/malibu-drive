@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install the built APK on an emulator, tap every control, report what happens."""
 import functools, re, subprocess, sys, time, xml.etree.ElementTree as ET
-PKG = "com.malibudrive.home12"
+PKG = "com.malibudrive.home13"
 CLS = "com.malibudrive.launcher"
 OLD = "com.malibudrive.launcher"
 def adb(*a):
@@ -270,6 +270,11 @@ for c in list(clients):
 time.sleep(.2); q = card_pixel(); print("BROKEN", q)
 if not (q[0] > 170 and q[1] < 120): fails.append(f"no picture while the map joins again: {q}")
 time.sleep(12); q = card_pixel(); print("LIVE720", q, len(clients)); shot("live720")
+# The sample has a green edge on each side. Both must show: the phone puts its speed sign right there.
+row = [pixels().getpixel((x, 300)) for x in range(1024)]
+green = [x for x, c in enumerate(row) if c[1] > 150 and c[0] < 120 and c[2] < 120]
+print("EDGES", green)
+if not [x for x in green if x < 40] or not [x for x in green if 600 < x < 700]: fails.append(f"the sides of the phone's map are cut: {green}")
 if not (q[0] > 170 and q[1] < 120): fails.append(f"1280x720 map not drawn: {q}")
 if len(clients) == joined: fails.append("map did not join again")
 # Behind another screen for long, the video decoder is given back.

@@ -214,7 +214,7 @@ final class LiveMap extends FrameLayout implements TextureView.SurfaceTextureLis
         if (w == 0 || h == 0) return;
         float card = (float) w / h, video = (float) videoWidth / videoHeight;
         Matrix m = new Matrix();
-        float over = card > video ? card / video : video / card, trim = Math.max(1, over / 1.09f);
+        float over = card > video ? card / video : video / card, trim = Math.max(1, over / 1.13f);
         // The view already stretches the picture to its own shape; only the trimmed part is scaled up.
         float x = card > video ? 1 : trim, y = card > video ? trim : 1;
         m.setScale(x, y, w / 2f, h / 2f);
