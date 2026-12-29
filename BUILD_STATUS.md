@@ -270,3 +270,6 @@ CHANGES: one map view for the whole run; decoding continues 45 s behind other sc
 
 START-UP CLIP (2.0): a radio that sleeps and closes the launcher now still counts as a start; the video gets up to 10 s to open and one second try. Owner's message was unclear on whether it plays.
 FOUND BY THE NEW TEST, also in 1.9 and before: after a broken link the old picture count made the player quit every rejoin at once ("no picture came out") until the screen was changed. Fixed; four broken links in a row rejoined on the emulator, 800x480 and 1280x720.
+
+TESTED AND RELEASED 2.0 (12-29): run 52602200362 success (28b6c27), 41 screen tests, emulator PASS, sha256 c7098018…, com.malibudrive.home12. Also fixed: the map could run seconds late after a busy moment; now only the newest picture is drawn. NOT INSTALLED ON THE RADIO YET.
+NEXT: owner installs while parked, turns the two switches on again (song names in Android settings; Share navigation with apps > Malibu Drive), sets Stream size 1280x720, reconnects. OPEN: song cause unconfirmed; does the start-up clip play when the radio turns on.
