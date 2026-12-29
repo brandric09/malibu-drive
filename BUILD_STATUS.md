@@ -284,3 +284,10 @@ FOUND: (1) screen: the system fades the last app out before our screen slides in
 CHANGES: own window animations, whole from the first frame; map revealed only once a real picture is there, faded in over the last one; title match without small words; artist picture when the song has none; the phone's covers are kept for the next time. Look-up answers for this song were not checked live (blocked), only with samples in the real format.
 TESTS: first full run froze once (ANR) in the random touches on a slow machine, right by a crash of Android's own app chooser; the same touches four times plus others (13,500) ran clean. The test now records the reason of any freeze.
 TESTED AND RELEASED 2.2: run 52616312055 success (8bf5323), 42 screen tests, emulator PASS, sha256 35c08cc9…, com.malibudrive.home14. NOT INSTALLED ON THE RADIO YET. Owner also asks about Google Maps spinning in Android Auto (Open Headunit sends the radio's GPS by default).
+
+## Checkpoint 2026-12-29 16:45 CST: 2.3 and the phone helper
+OWNER, 2.2 on the radio (15:56): speed sign whole; still no song picture; it does show inside Android Auto. Uses the USB device, no hotspot wanted.
+FOUND: that picture is painted by the phone into the main Android Auto video, which only Open Headunit receives. What Android Auto shares by name for the card often has none. With the USB device the phone and radio share no network; Bluetooth is the only direct way.
+CHANGES: new app "Malibu Song Helper" for the phone (phone/, com.malibudrive.phone): takes the picture from the playing app and sends it over Bluetooth LE, or classic Bluetooth when paired, only while Android Auto reports a car. The radio (PhoneSong.java) only listens. Songs without a picture are remembered and looked up when there is internet. Package com.malibudrive.home15.
+EVIDENCE: two Android 14 emulators with shared virtual Bluetooth: picture on the radio, 0.3 s transfer, found again after Bluetooth off and on.
+NOT VERIFIED: the real radio's Bluetooth (some radios give apps none; the card in Settings then says so), the owner's phone, Android 11 radio side, range beside the USB device.

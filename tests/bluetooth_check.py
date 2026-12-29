@@ -31,7 +31,7 @@ print("PHONE", texts(PHONE)); shot(PHONE, "helper")
 sh(RADIO, "am start -W -n com.andrerinas.headunitrevived/test.nonda.fakecar.Main --ez connected true --ez plain true"); time.sleep(3)
 sh(RADIO, f"am start -W -n {PKG}/com.malibudrive.launcher.MainActivity"); time.sleep(8)
 for i in range(4):   # start-up questions
-    t = texts(RADIO); hit = [x for x in ("Later", "Not now", "Deny", "Close") if x in t]
+    t = texts(RADIO); hit = [x for x in t if x.lower() in ("later", "not now", "close")]
     if not hit: break
     x = sh(RADIO, "cat /sdcard/u.xml"); m = re.search(r'text="' + hit[0] + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
     if m: a, b, c, d = map(int, m.groups()); sh(RADIO, f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(2)
