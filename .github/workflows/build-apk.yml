@@ -24,4 +24,4 @@ jobs:
           trap 'tail -n 15 /tmp/radio.log; tail -n 15 /tmp/phone.log; adb devices' EXIT
           p=5554; for n in radio phone; do "$ANDROID_HOME/emulator/emulator" -avd $n -port $p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2560 -no-metrics > /tmp/$n.log 2>&1 & p=$((p+2)); sleep 5; done; sleep 40; adb devices; tail -n 8 /tmp/radio.log
           for s in emulator-5554 emulator-5556; do timeout 300 adb -s $s wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'; done; sleep 20
-          python3 tests/bluetooth_check.py
+          python3 tests/bluetooth_check.py; adb -s emulator-5554 shell pm clear com.andrerinas.headunitrevived; adb -s emulator-5554 logcat -c; python3 tests/bluetooth_check.py old

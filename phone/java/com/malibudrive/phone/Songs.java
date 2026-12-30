@@ -2,6 +2,15 @@ package com.malibudrive.phone;
 
 import android.app.Notification;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothGattServer;
+import android.bluetooth.BluetoothGattServerCallback;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
 import android.bluetooth.le.AdvertiseCallback;
@@ -36,10 +45,13 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URL;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.HttpsURLConnection;
 
@@ -270,7 +282,8 @@ public final class Songs extends NotificationListenerService {
             } catch (IOException | RuntimeException e) { linkState = "Bluetooth trouble: " + e.getClass().getSimpleName(); }
             try { classic = adapter.listenUsingInsecureRfcommWithServiceRecord("Malibu Song", SongWire.ID); answer(classic); }
             catch (IOException | RuntimeException e) { /* the first way is enough */ }
-            if (near == null && classic == null) broken = true;
+            openLines();
+            if (near == null && classic == null && lines == null) broken = true;
         }
 
         private void answer(BluetoothServerSocket door) {
@@ -287,19 +300,101 @@ public final class Songs extends NotificationListenerService {
             RADIOS.incrementAndGet();
             HelperActivity.refresh();
             new Thread(() -> {
-                try (BluetoothSocket s = radio; DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 32 * 1024))) {
-                    int sent = -1;
-                    while (!closed) {
-                        SongWire now = null;
-                        synchronized (NEW) {
-                            if (count == sent || song == null) NEW.wait(10_000);
-                            if (count != sent && song != null) { now = song; sent = count; }
-                        }
-                        if (now != null) now.write(out); else SongWire.ping(out);
-                    }
-                } catch (IOException | InterruptedException e) { /* the radio left */ }
+                try (BluetoothSocket s = radio; DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), 32 * 1024))) { feed(out); }
+                catch (IOException | InterruptedException e) { /* the radio left */ }
                 finally { RADIOS.decrementAndGet(); HelperActivity.refresh(); }
             }, "malibu-radio").start();
+        }
+
+        /** Every change of song, for as long as the radio listens. */
+        private void feed(DataOutputStream out) throws IOException, InterruptedException {
+            int sent = -1;
+            while (!closed) {
+                SongWire now = null;
+                synchronized (NEW) {
+                    if (count == sent || song == null) NEW.wait(10_000);
+                    if (count != sent && song != null) { now = song; sent = count; }
+                }
+                if (now != null) now.write(out); else SongWire.ping(out);
+            }
+        }
+
+        // Radios with an Android older than 10 cannot use the channel above. They get the same in small pieces.
+        private BluetoothGattServer lines;
+        private BluetoothGattCharacteristic line;
+        private volatile Pieces listener;
+
+        private void openLines() {
+            try {
+                lines = getSystemService(BluetoothManager.class).openGattServer(Songs.this, asks);
+                if (lines == null) return;
+                line = new BluetoothGattCharacteristic(SongWire.LINE, BluetoothGattCharacteristic.PROPERTY_NOTIFY, BluetoothGattCharacteristic.PERMISSION_READ);
+                line.addDescriptor(new BluetoothGattDescriptor(SongWire.SWITCH, BluetoothGattDescriptor.PERMISSION_READ | BluetoothGattDescriptor.PERMISSION_WRITE));
+                BluetoothGattService service = new BluetoothGattService(SongWire.ID, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+                service.addCharacteristic(line);
+                lines.addService(service);
+            } catch (RuntimeException e) { lines = null; }
+        }
+
+        private final java.util.Map<String, Integer> sizes = new java.util.concurrent.ConcurrentHashMap<>();
+        private final BluetoothGattServerCallback asks = new BluetoothGattServerCallback() {
+            @Override public void onMtuChanged(BluetoothDevice radio, int mtu) { sizes.put(radio.getAddress(), mtu); }
+            @Override public void onDescriptorWriteRequest(BluetoothDevice radio, int id, BluetoothGattDescriptor d, boolean prepared, boolean answer, int offset, byte[] value) {
+                BluetoothGattServer s = lines;
+                if (s == null) return;
+                if (answer) s.sendResponse(radio, id, BluetoothGatt.GATT_SUCCESS, 0, value);
+                if (value != null && value.length > 0 && value[0] != 0) talk(radio);
+            }
+            @Override public void onNotificationSent(BluetoothDevice radio, int result) {
+                Pieces p = listener;
+                if (p != null && p.radio.equals(radio)) p.sent.release();
+            }
+            @Override public void onConnectionStateChange(BluetoothDevice radio, int result, int state) {
+                Pieces p = listener;
+                if (state == BluetoothProfile.STATE_DISCONNECTED) { sizes.remove(radio.getAddress()); if (p != null && p.radio.equals(radio)) { p.gone = true; p.sent.release(); } }
+            }
+        };
+
+        private void talk(BluetoothDevice radio) {
+            Pieces before = listener;
+            if (before != null) { before.gone = true; before.sent.release(); }
+            Integer mtu = sizes.get(radio.getAddress());
+            Pieces to = new Pieces(radio, Math.min(512, (mtu == null ? 23 : mtu) - 3));
+            listener = to;
+            RADIOS.incrementAndGet();
+            HelperActivity.refresh();
+            new Thread(() -> {
+                try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(to, 32 * 1024))) { feed(out); }
+                catch (IOException | InterruptedException | RuntimeException e) { /* the radio left */ }
+                finally {
+                    if (listener == to) listener = null;
+                    BluetoothGattServer s = lines;
+                    if (s != null) try { s.cancelConnection(radio); } catch (RuntimeException e) { /* Bluetooth is off */ }
+                    RADIOS.decrementAndGet();
+                    HelperActivity.refresh();
+                }
+            }, "malibu-line").start();
+        }
+
+        /** One piece at a time; the next goes out once the last is confirmed as sent. */
+        private final class Pieces extends OutputStream {
+            final BluetoothDevice radio;
+            final int size;
+            final Semaphore sent = new Semaphore(0);
+            volatile boolean gone;
+            Pieces(BluetoothDevice radio, int size) { this.radio = radio; this.size = size; }
+            @Override public void write(int b) throws IOException { write(new byte[] {(byte) b}, 0, 1); }
+            @Override public void write(byte[] b, int from, int count) throws IOException {
+                for (int at = from, end = from + count; at < end; at += size) {
+                    BluetoothGattServer s = lines;
+                    if (gone || closed || s == null) throw new IOException("gone");
+                    sent.drainPermits();
+                    line.setValue(java.util.Arrays.copyOfRange(b, at, Math.min(end, at + size)));
+                    if (!s.notifyCharacteristicChanged(radio, line, false)) throw new IOException("not sent");
+                    try { if (!sent.tryAcquire(8, TimeUnit.SECONDS)) throw new IOException("no answer"); }
+                    catch (InterruptedException e) { throw new IOException(e); }
+                }
+            }
         }
 
         void close() {
@@ -307,6 +402,9 @@ public final class Songs extends NotificationListenerService {
             try { if (said != null) said.stopAdvertising(heard); } catch (RuntimeException e) { /* Bluetooth is off */ }
             for (BluetoothServerSocket s : new BluetoothServerSocket[] {near, classic}) if (s != null) try { s.close(); } catch (IOException e) { /* closed */ }
             synchronized (NEW) { NEW.notifyAll(); }
+            BluetoothGattServer s = lines;
+            lines = null;
+            if (s != null) try { s.close(); } catch (RuntimeException e) { /* Bluetooth is off */ }
         }
     }
 }

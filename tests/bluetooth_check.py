@@ -10,15 +10,18 @@ def sh(who, line): r = adb(who, "shell", line); return (r.stdout + r.stderr).str
 for who in (RADIO, PHONE):
     print(who, sh(who, "getprop ro.build.version.sdk"), sh(who, "svc bluetooth enable; sleep 6; settings get global bluetooth_on"))
 def install(who, *f): print(who, f[-1], adb(who, "install", "-r", "-g", *f).stdout.strip())
+OLD = "old" in sys.argv   # as on a radio with an Android older than 10
+if OLD: sh(RADIO, "setprop log.tag.MalibuOldRadio DEBUG")
+print("OLD RADIO", OLD)
 install(PHONE, "build/Malibu_Song_Helper.apk"); install(PHONE, "build/fakecar/fakecar.apk")
 install(RADIO, "build/Malibu_Drive_TEST.apk"); install(RADIO, "build/fakecar/hu.apk")
-for p in ("BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE"): print(p, sh(PHONE, f"pm grant com.malibudrive.phone android.permission.{p}"))
+for p in ("BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE"): print(p, sh(PHONE, f"pm grant com.malibudrive.phone2 android.permission.{p}"))
 for p in ("BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "ACCESS_FINE_LOCATION"): print(p, sh(RADIO, f"pm grant {PKG} android.permission.{p}"))
 sh(RADIO, "settings put secure location_mode 3; wm size 1024x600; wm density 160; settings put system accelerometer_rotation 0; settings put secure immersive_mode_confirmations confirmed")
-print(sh(PHONE, "cmd notification allow_listener com.malibudrive.phone/com.malibudrive.phone.Songs"))
+print(sh(PHONE, "cmd notification allow_listener com.malibudrive.phone2/com.malibudrive.phone.Songs"))
 print(sh(RADIO, f"cmd notification allow_listener {PKG}/com.malibudrive.launcher.MediaAccess"))
 sh(PHONE, "am start -W -n test.nonda.fakecar/.Main"); time.sleep(3)
-sh(PHONE, "am start -W -n com.malibudrive.phone/.HelperActivity"); time.sleep(8)
+sh(PHONE, "am start -W -n com.malibudrive.phone2/com.malibudrive.phone.HelperActivity"); time.sleep(8)
 def texts(who):
     sh(who, "uiautomator dump /sdcard/u.xml"); return [t for t in re.findall(r'text="([^"]*)"', sh(who, "cat /sdcard/u.xml")) if t]
 def shot(who, name):
@@ -28,7 +31,7 @@ def shot(who, name):
     im = Image.open(io.BytesIO(raw)).convert("RGB"); out = io.BytesIO(); small = im.copy(); small.thumbnail((800, 800)); small.save(out, "JPEG", quality=70)
     print("SHOT", name, base64.b64encode(out.getvalue()).decode()); return im
 print("PHONE", texts(PHONE)); shot(PHONE, "helper")
-sh(RADIO, "am start -W -n com.andrerinas.headunitrevived/test.nonda.fakecar.Main --ez connected true --ez plain true"); time.sleep(3)
+sh(RADIO, "am start -W -n com.andrerinas.headunitrevived/test.nonda.fakecar.Main --ez connected true" + ("" if OLD else " --ez plain true")); time.sleep(3)
 sh(RADIO, f"am start -W -n {PKG}/com.malibudrive.launcher.MainActivity"); time.sleep(8)
 for i in range(4):   # start-up questions
     t = texts(RADIO); hit = [x for x in t if x.lower() in ("later", "not now", "close")]
@@ -53,6 +56,7 @@ t0 = time.time()
 while time.time() - t0 < 200 and "picture" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(5)
 ok = "connected, picture" in sh(RADIO, "logcat -d -s MalibuSong"); print("BACK after", round(time.time() - t0), "s", ok)
 if not ok: fails.append("did not find the phone again")
+if OLD and not any("Test Song With" in t for t in texts(RADIO)): fails.append(f"song name of the helper not shown: {texts(RADIO)}")
 for who in (RADIO, PHONE):
     log = sh(who, "logcat -d"); c = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or "AndroidRuntime" in l and "malibudrive" in l]
     if c: i = log.splitlines().index(c[0]); print("CRASH", who, "\n".join(log.splitlines()[i:i + 14])); fails.append("crash on " + who)

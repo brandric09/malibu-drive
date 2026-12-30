@@ -749,7 +749,8 @@ public final class MainActivity extends Activity implements SensorEventListener 
                 + "\nDirections: " + (MediaAccess.route != null ? "working" : prefs.getBoolean("directions_seen", false) ? "received before" : "never received")
                 + "\nSong names: " + (!songAccess() ? "off" : !MediaAccess.running() ? "stopped" : MediaAccess.songName != null ? "working" : "on, no song from the phone")
                 + "\nSong picture: " + MediaAccess.sent
-                + "\nPhone helper: " + PhoneSong.status();
+                + "\nPhone helper: " + PhoneSong.status()
+                + "\nThis radio: Android level " + android.os.Build.VERSION.SDK_INT;
     }
 
     private static final String[] OFFLINE_GPS = {"com.here.app.maps", "app.organicmaps", "app.organicmaps.web", "app.comaps", "net.osmand"};
@@ -788,9 +789,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     private void songHelp() {
         dialog().setTitle("Song pictures without a hotspot")
-                .setMessage("Android Auto often leaves the picture out. A small helper app on your phone sends it over Bluetooth.\n\nOnce, on your phone:\n\n"
+                .setMessage("Android Auto often leaves the picture out. A small helper app on your phone (not on this radio) sends it over Bluetooth.\n\nOnce, on your phone:\n\n"
                         + "1. In the browser open github.com/brandric09/malibu-drive/releases\n2. Download Malibu_Song_Helper.apk and install it\n3. Open it and turn on both steps\n\nRight now\nPhone helper: "
-                        + PhoneSong.status() + "\nSong picture from Android Auto: " + MediaAccess.sent)
+                        + PhoneSong.status() + "\nSong picture from Android Auto: " + MediaAccess.sent + "\nThis radio: Android level " + android.os.Build.VERSION.SDK_INT)
                 .setPositiveButton("OK", null).show();
     }
 
@@ -986,7 +987,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13", "com.malibudrive.home14"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13", "com.malibudrive.home14", "com.malibudrive.home15"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -1102,6 +1103,9 @@ public final class MainActivity extends Activity implements SensorEventListener 
             title = MediaAccess.songName;
             by = artist = MediaAccess.songBy;
         }
+        // Android Auto sometimes sends no song at all. The helper on the phone still knows it.
+        boolean fromHelper = standIn && !fromNotice && PhoneSong.song() != null && !Boolean.FALSE.equals(headunitConnected);
+        if (fromHelper) { real = true; title = PhoneSong.song(); by = artist = PhoneSong.by(); }
         PlaybackState now = player == null ? null : player.getPlaybackState();
         iphoneCard = iphoneOn && !phoneOn() && !(real && (player.getPackageName().contains("zlink")
                 || now != null && now.getState() == PlaybackState.STATE_PLAYING));
@@ -1154,7 +1158,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         showRoute();
         if (playButton != null) {
             PlaybackState state = player == null ? null : player.getPlaybackState();
-            boolean playing = fromNotice ? MediaAccess.songPlaying || noPosition() && soundOn : state != null && state.getState() == PlaybackState.STATE_PLAYING;
+            boolean playing = fromHelper ? sound() : fromNotice ? MediaAccess.songPlaying || noPosition() && soundOn : state != null && state.getState() == PlaybackState.STATE_PLAYING;
             playButton.setText(state == null ? "▶ / Ⅱ" : playing ? "Ⅱ" : "▶");
             playButton.setTextSize(state == null ? 15 : 22);
         }
@@ -1460,7 +1464,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 2.3",
+            setting(page, "Uninstall Malibu Drive", "This is version 2.4",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");

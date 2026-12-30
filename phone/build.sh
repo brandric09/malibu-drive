@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"; B=../build; O=$B/phone; rm -rf $O; mkdir -p $O/c
 "$ANDROID_BUILD_TOOLS/aapt2" compile --dir res -o $O/res.zip
-"$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --min-sdk-version 29 --target-sdk-version 31 --manifest AndroidManifest.xml -o $O/u.apk $O/res.zip
+"$ANDROID_BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --min-sdk-version 29 --target-sdk-version 31 --rename-manifest-package com.malibudrive.phone2 --manifest AndroidManifest.xml -o $O/u.apk $O/res.zip
 javac -nowarn -source 8 -target 8 -classpath "$ANDROID_JAR" -d $O/c $(find java -name '*.java') ../app/src/main/java/com/malibudrive/launcher/SongWire.java
 "$ANDROID_BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 29 --output $O $(find $O/c -name '*.class')
 (cd $O && zip -q u.apk classes.dex)
