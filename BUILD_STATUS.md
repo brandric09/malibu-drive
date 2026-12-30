@@ -292,3 +292,8 @@ CHANGES: new app "Malibu Song Helper" for the phone (phone/, com.malibudrive.pho
 EVIDENCE: two Android 14 emulators with shared virtual Bluetooth: picture on the radio, 0.3 s transfer, found again after Bluetooth off and on.
 NOT VERIFIED: the real radio's Bluetooth (some radios give apps none; the card in Settings then says so), the owner's phone, Android 11 radio side, range beside the USB device.
 TESTED AND RELEASED 2.3 + helper 1.0: run 52629497232 success (b45bb63), 43 screen tests, emulator PASS, Bluetooth pair test PASS. sha256 app 6dd7a63e…, helper af00e74d…. NOT INSTALLED on the radio or the phone yet. NEXT: owner installs both; the line Phone helper in Settings > Phone & maps tells whether this radio lets apps use Bluetooth.
+
+## Checkpoint 2026-12-29 20:10 CST: 2.4 and helper 1.1
+OWNER, 2.3 on the radio (19:47 to 20:00): the helper APK failed to open on the RADIO ("problem parsing the package"); it needs Android 10, the launcher only 8, so this radio most likely runs Android 8 or 9 although it says 11. Not proven; Settings now shows the Android level. No song at all from Android Auto at 19:51, song and picture there at 19:53, source unknown. Wants pictures faster, and the map's words and numbers larger.
+FOUND: 2.3 used an LE channel that exists only from Android 10, so on an older radio only the paired way could work.
+CHANGES: helper 1.1 (com.malibudrive.phone2) also offers a GATT line for older radios; song name comes from the helper when Android Auto sends none; smaller pictures, retries after 2 s; cover shade stronger under the time. Turn, street and arrival drawn large over the phone's own small ones when directions are shared (covers lane hints and the "then" turn). Package com.malibudrive.home16.

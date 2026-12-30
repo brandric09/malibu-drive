@@ -103,12 +103,12 @@ final class PhoneSong extends Thread {
             if (in == null && !closed && wanted) in = paired(radio);
             if (in == null) {
                 if (!status.startsWith("this radio")) say("helper not found");
-                rest(Math.min(120_000, 6_000L << Math.min(5, misses++)));
+                rest(misses++ < 6 ? 2_000 : 15_000);   // the phone is in the car, so it is worth trying again soon
                 continue;
             }
             misses = 0;
             listen(in);
-            rest(2_000);
+            rest(500);
         } catch (InterruptedException e) { /* closed, or asked again */ }
         catch (SecurityException e) { say("the radio does not allow it"); pause(); }
         catch (RuntimeException e) { say("Bluetooth trouble: " + e.getClass().getSimpleName()); pause(); }
@@ -231,6 +231,7 @@ final class PhoneSong extends Thread {
     private void take(SongWire song) {
         if (song == null) return;
         Bitmap b = song.picture.length == 0 ? null : BitmapFactory.decodeByteArray(song.picture, 0, song.picture.length);
+        android.util.Log.i("MalibuSong", "song came, picture of " + song.picture.length + " bytes");
         say(b == null ? "connected, no picture for this song" : "connected, picture " + b.getWidth() + " x " + b.getHeight());
         MAIN.post(() -> {
             title = song.title; shownTitle = song.shownTitle; artist = song.artist; picture = b; live = link != null;

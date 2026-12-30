@@ -33,27 +33,33 @@ def shot(who, name):
 print("PHONE", texts(PHONE)); shot(PHONE, "helper")
 sh(RADIO, "am start -W -n com.andrerinas.headunitrevived/test.nonda.fakecar.Main --ez connected true" + ("" if OLD else " --ez plain true")); time.sleep(3)
 sh(RADIO, f"am start -W -n {PKG}/com.malibudrive.launcher.MainActivity"); time.sleep(8)
-for i in range(4):   # start-up questions
-    t = texts(RADIO); hit = [x for x in t if x.lower() in ("later", "not now", "close")]
-    if not hit: break
-    x = sh(RADIO, "cat /sdcard/u.xml"); m = re.search(r'text="' + hit[0] + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
-    if m: a, b, c, d = map(int, m.groups()); sh(RADIO, f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(2)
+def questions():
+    for i in range(4):   # start-up questions
+        t = texts(RADIO); hit = [x for x in t if x.lower() in ("later", "not now", "close")]
+        if not hit: break
+        x = sh(RADIO, "cat /sdcard/u.xml"); m = re.search(r'text="' + hit[0] + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m: a, b, c, d = map(int, m.groups()); sh(RADIO, f"input tap {(a + c) // 2} {(b + d) // 2}"); time.sleep(2)
+questions()
 t0 = time.time(); got = ""
 while time.time() - t0 < 100:
     got = sh(RADIO, "logcat -d -s MalibuSong")
-    if "picture" in got: break
+    if "connected, picture" in got: break
     time.sleep(3)
 print("RADIO SAID", got.splitlines()[-8:])
 print("CROSSED after", round(time.time() - t0), "s", got.splitlines()[-3:])
 if "connected, picture" not in got: fails.append("the picture never reached the radio")
-time.sleep(3); im = shot(RADIO, "radio"); q = im.getpixel((800, 90)); print("CARD", q, texts(RADIO)[:12])
+time.sleep(3); questions(); im = shot(RADIO, "radio"); q = im.getpixel((800, 90)); print("CARD", q, texts(RADIO)[:12])
 if not (q[0] > 100 and q[0] > q[2] + 40): fails.append(f"the picture is not on the music card: {q}")
 print("PHONE", texts(PHONE)); shot(PHONE, "helper2")
 if not any("Connected to your radio" in t for t in texts(PHONE)): fails.append("helper does not know it is connected")
+# How long a new song takes once the two are connected.
+sh(RADIO, "logcat -c"); t0 = time.time(); sh(PHONE, "am start -W -S -n test.nonda.fakecar/.Main --es name Second")
+while time.time() - t0 < 30 and "song came" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(.2)
+print("NEXT SONG after", round(time.time() - t0, 1), "s, app start included", sh(RADIO, "logcat -d -s MalibuSong").splitlines()[-1:])
 # Bluetooth drops on the phone and comes back.
 sh(PHONE, "svc bluetooth disable"); time.sleep(8); sh(RADIO, "logcat -c"); sh(PHONE, "svc bluetooth enable")
 t0 = time.time()
-while time.time() - t0 < 200 and "picture" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(5)
+while time.time() - t0 < 200 and "connected, picture" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(5)
 ok = "connected, picture" in sh(RADIO, "logcat -d -s MalibuSong"); print("BACK after", round(time.time() - t0), "s", ok)
 if not ok: fails.append("did not find the phone again")
 if OLD and not any("Test Song With" in t for t in texts(RADIO)): fails.append(f"song name of the helper not shown: {texts(RADIO)}")

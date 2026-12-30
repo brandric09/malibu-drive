@@ -61,7 +61,7 @@ import javax.net.ssl.HttpsURLConnection;
  */
 public final class Songs extends NotificationListenerService {
     private static final Uri CAR = Uri.parse("content://androidx.car.app.connection");
-    private static final int SIDE = 480;
+    private static final int SIDE = 400;
 
     static volatile Songs running;
     static volatile String songState = "", carState = "", linkState = "";
@@ -191,7 +191,7 @@ public final class Songs extends NotificationListenerService {
                 }
                 HelperActivity.refresh();
             });
-            if (picture == null && turn < 4) main.postDelayed(() -> { if (mine == asked && player == from) look(turn + 1); }, 1200L * (turn + 1));
+            if (picture == null && turn < 4) main.postDelayed(() -> { if (mine == asked && player == from) look(turn + 1); }, 400L << turn);
         });
     }
 
@@ -250,7 +250,7 @@ public final class Songs extends NotificationListenerService {
             float s = Math.min(1f, (float) SIDE / Math.min(b.getWidth(), b.getHeight()));
             Bitmap small = s < 1 ? Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s), true) : b;
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            return small.compress(Bitmap.CompressFormat.JPEG, 82, out) ? out.toByteArray() : null;
+            return small.compress(Bitmap.CompressFormat.JPEG, 78, out) ? out.toByteArray() : null;
         } catch (RuntimeException | OutOfMemoryError e) { return null; }   // the player threw its picture away
     }
 
@@ -275,8 +275,8 @@ public final class Songs extends NotificationListenerService {
                 int psm = near.getPsm();
                 answer(near);
                 said = adapter.getBluetoothLeAdvertiser();
-                if (said != null) said.startAdvertising(new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_BALANCED)
-                                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM).setConnectable(true).setTimeout(0).build(),
+                if (said != null) said.startAdvertising(new AdvertiseSettings.Builder().setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
+                                .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_HIGH).setConnectable(true).setTimeout(0).build(),
                         new AdvertiseData.Builder().setIncludeDeviceName(false).setIncludeTxPowerLevel(false)
                                 .addServiceData(new ParcelUuid(SongWire.ID), new byte[] {SongWire.VERSION, (byte) (psm >> 8), (byte) psm}).build(), heard);
             } catch (IOException | RuntimeException e) { linkState = "Bluetooth trouble: " + e.getClass().getSimpleName(); }

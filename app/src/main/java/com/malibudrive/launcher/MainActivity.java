@@ -582,7 +582,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         music.addView(songArt, new FrameLayout.LayoutParams(-1, -1));
         View shade = new View(this);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0x00000000, 0x00000000, 0x99000000, 0xD9000000}));
+                new int[] {0x00000000, 0x00000000, 0xB3000000, 0xF5000000}));
         music.addView(shade, new FrameLayout.LayoutParams(-1, -1));
 
         coverNote = label("", 13, 0xCCFFFFFF, false);
@@ -800,6 +800,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
 
     /** The next turn across the top of the map and the arrival along the bottom, as on the phone. */
     private void addRouteBars(FrameLayout map, boolean day) {
+        barsOver = false;
         turnBar = row();
         turnBar.setGravity(Gravity.CENTER_VERTICAL);
         turnBar.setPadding(dp(18), dp(8), dp(18), dp(10));
@@ -835,6 +836,32 @@ public final class MainActivity extends Activity implements SensorEventListener 
         map.addView(tripBar, bottom);
     }
 
+    private boolean barsOver;
+
+    /** Over the phone's map: large, solid, and big enough to hide the phone's own small words. */
+    private void sizeBars() {
+        boolean o = barsOver;
+        turnArrow.setTextSize(o ? 58 : 44);
+        turnDistance.setTextSize(o ? 36 : 26);
+        turnRoad.setTextSize(o ? 25 : 18);
+        turnRoad.setMaxLines(o ? 1 : 2);
+        turnRoad.setEllipsize(o ? android.text.TextUtils.TruncateAt.END : null);
+        turnBar.setMinimumHeight(o ? dp(108) : 0);
+        turnBar.setBackground(rounded(Color.parseColor(o ? "#FF14614F" : "#F21B4D3E"), 0x33FFFFFF, 24));
+        FrameLayout.LayoutParams top = (FrameLayout.LayoutParams) turnBar.getLayoutParams();
+        top.setMargins(dp(o ? 6 : 12), dp(o ? 6 : 12), dp(o ? 6 : 12), 0);
+        turnBar.setLayoutParams(top);
+        tripSummary.setTextSize(o ? 28 : 22);
+        tripBar.setMinimumWidth(o ? dp(340) : 0);
+        tripBar.setGravity(o ? Gravity.CENTER : Gravity.START);
+        tripBar.setPadding(dp(18), dp(o ? 6 : 8), dp(18), dp(o ? 7 : 10));
+        tripBar.setBackground(rounded(Color.parseColor(isDay() ? "#FFFFFFFF" : "#FF11151F"), 0x33808080, 22));
+        FrameLayout.LayoutParams bottom = (FrameLayout.LayoutParams) tripBar.getLayoutParams();
+        bottom.gravity = Gravity.BOTTOM | (o ? Gravity.CENTER_HORIZONTAL : Gravity.START);
+        bottom.setMargins(dp(12), 0, dp(12), dp(o ? 4 : 30));
+        tripBar.setLayoutParams(bottom);
+    }
+
     /** The phone's map has worked here before and is most likely on its way again. */
     private boolean coming() {
         return liveMap != null && prefs.getBoolean("live_seen", false) && SystemClock.elapsedRealtime() - phoneSince < 25_000;
@@ -852,7 +879,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
         routeCard.setVisibility(route == null || live ? View.GONE : View.VISIBLE);
         navShortcut.setVisibility(video || route != null || phoneOn() && coming() ? View.GONE : View.VISIBLE);
         // The phone's map brings its own directions and arrival time.
-        boolean bars = live && !video && route != null;
+        // Its words are small on this screen, so ours lie over them, larger, whenever the turn is known.
+        boolean over = video && route != null && !route.distance.isEmpty() && !route.road.isEmpty();
+        boolean bars = live && route != null && (!video || over);
+        if (over != barsOver) { barsOver = over; sizeBars(); }
         turnBar.setVisibility(bars ? View.VISIBLE : View.GONE);
         tripBar.setVisibility(bars && !route.summary.isEmpty() ? View.VISIBLE : View.GONE);
         if (streets != null) streets.route(route == null ? null : RouteLine.points);
@@ -860,10 +890,10 @@ public final class MainActivity extends Activity implements SensorEventListener 
             turnArrow.setText(route.arrow);
             turnDistance.setText(route.distance);
             turnDistance.setVisibility(route.distance.isEmpty() ? View.GONE : View.VISIBLE);
-            turnRoad.setText(route.road);
+            turnRoad.setText(over ? route.road.replaceFirst("^.*? onto ", "") : route.road);
             tripSummary.setText(route.summary);
             tripPlace.setText(route.destination);
-            tripPlace.setVisibility(route.destination.isEmpty() ? View.GONE : View.VISIBLE);
+            tripPlace.setVisibility(over || route.destination.isEmpty() ? View.GONE : View.VISIBLE);
         }
         if (video || bars) return;
         if (route != null) {
