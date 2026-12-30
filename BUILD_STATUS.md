@@ -298,3 +298,4 @@ OWNER, 2.3 on the radio (19:47 to 20:00): the helper APK failed to open on the R
 FOUND: 2.3 used an LE channel that exists only from Android 10, so on an older radio only the paired way could work.
 CHANGES: helper 1.1 (com.malibudrive.phone2) also offers a GATT line for older radios; song name comes from the helper when Android Auto sends none; smaller pictures, retries after 2 s; cover shade stronger under the time. Turn, street and arrival drawn large over the phone's own small ones when directions are shared (covers lane hints and the "then" turn). Package com.malibudrive.home16.
 2.5 and helper 1.2 (home17, phone3) replace 2.4: the helper stays on through gaps up to 90 s, tiny picture first, the radio notices a silent line after 26 s.
+Pair tests of 2.5 PASS both ways: new song's small picture after 1.5 to 3.4 s, sharp one 3 s later (emulators).
