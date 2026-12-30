@@ -247,9 +247,8 @@ def card_pixel():
 start(); time.sleep(8); p = card_pixel(); print("LIVE", p, texts()); shot("live")
 if not (p[0] > 180 and p[1] < 110 and p[2] > 120): fails.append(f"live map not drawn: {p}")
 if "Navigate  ›" in texts(): fails.append("live map should hide the placeholder button")
-adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr'"); time.sleep(2)
-shot("turnmap")
-if "0.3 mi" in texts() or "Turn left onto Red Bud Dr" in texts(): fails.append("directions shown twice on the phone's own map")
+adb("shell", "am broadcast -a com.andrerinas.headunitrevived.NAVIGATION_UPDATE -p " + PKG + " --ei next_event_type 4 --ei turn_side 1 --es action_text Turn --ei distance_meters 480 --es road 'Red Bud Dr' --es estimated_arrival '8:18 PM' --el total_time_seconds 1620 --ei total_distance_meters 30600 --es destination 'Vinita'"); time.sleep(2)
+shot("turnmap"); want("0.3 mi", "large distance over the phone's map"); want("Red Bud Dr", "large street over the phone's map"); want("27 min · 19 mi · 8:18 PM", "large arrival over the phone's map")
 tap("Settings"); tap("‹  Home"); time.sleep(8); p = card_pixel()
 if not (p[0] > 180 and p[1] < 110): fails.append(f"live map lost after Settings: {p}")
 # The owner's fault of 12-29: every button dropped the map. It must be there at once, without joining again.
