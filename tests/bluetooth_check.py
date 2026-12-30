@@ -53,7 +53,7 @@ if not (q[0] > 100 and q[0] > q[2] + 40): fails.append(f"the picture is not on t
 print("PHONE", texts(PHONE)); shot(PHONE, "helper2")
 if not any("Connected to your radio" in t for t in texts(PHONE)): fails.append("helper does not know it is connected")
 # How long a new song takes once the two are connected.
-sh(RADIO, "logcat -c"); t0 = time.time(); sh(PHONE, "am start -W -S -n test.nonda.fakecar/.Main --es name Second")
+sh(RADIO, "logcat -c"); t0 = time.time(); sh(PHONE, f"am start -W -S -n test.nonda.fakecar/.Main --es name Next{int(t0)}")
 while time.time() - t0 < 30 and "song came" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(.2)
 print("NEXT SONG after", round(time.time() - t0, 1), "s, app start included", sh(RADIO, "logcat -d -s MalibuSong").splitlines()[-1:])
 # Bluetooth drops on the phone and comes back.
