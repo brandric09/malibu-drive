@@ -9,6 +9,9 @@ import java.util.UUID;
 public final class SongWire {
     /** Marks the helper among all Bluetooth devices around. */
     public static final UUID ID = UUID.fromString("6d616c69-6275-4472-9176-65536f6e6731");
+    /** The line for radios whose Android is too old for a direct Bluetooth channel. */
+    public static final UUID LINE = UUID.fromString("6d616c69-6275-4472-9176-65536f6e6732");
+    public static final UUID SWITCH = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     /** First byte of what the helper announces; the channel number follows in two bytes. */
     public static final byte VERSION = 1;
     private static final int MARK = 0x4D445331;   // "MDS1"
