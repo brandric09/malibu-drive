@@ -56,6 +56,9 @@ if not any("Connected to your radio" in t for t in texts(PHONE)): fails.append("
 sh(RADIO, "logcat -c"); t0 = time.time(); sh(PHONE, f"am start -W -S -n test.nonda.fakecar/.Main --es name Next{int(t0)}")
 while time.time() - t0 < 30 and "song came" not in sh(RADIO, "logcat -d -s MalibuSong"): time.sleep(.2)
 print("NEXT SONG after", round(time.time() - t0, 1), "s, app start included", sh(RADIO, "logcat -d -s MalibuSong").splitlines()[-1:])
+print("PLAYER", [l[-160:] for l in sh(PHONE, "logcat -d -b crash").splitlines() if "Exception" in l][-3:], [t for t in texts(PHONE)])
+sh(PHONE, "am start -W -n com.malibudrive.phone2/com.malibudrive.phone.HelperActivity"); time.sleep(3); print("HELPER NOW", texts(PHONE)[5:9])
+print("LINK", sh(RADIO, "logcat -d -s MalibuSong").splitlines()[-4:])
 # Bluetooth drops on the phone and comes back.
 sh(PHONE, "svc bluetooth disable"); time.sleep(8); sh(RADIO, "logcat -c"); sh(PHONE, "svc bluetooth enable")
 t0 = time.time()

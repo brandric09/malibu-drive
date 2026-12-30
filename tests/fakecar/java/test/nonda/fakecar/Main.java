@@ -66,7 +66,7 @@ public final class Main extends Activity {
         android.graphics.Bitmap art = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888);
         paintCover(art, 0xFF8E1020, 0xFFE0703A);
         if (getIntent().hasExtra("name")) {   // as detailed as a real cover
-            art = android.graphics.Bitmap.createScaledBitmap(art, 600, 600, true);
+            art = android.graphics.Bitmap.createScaledBitmap(art, 600, 600, true).copy(android.graphics.Bitmap.Config.ARGB_8888, true);
             java.util.Random r = new java.util.Random();
             android.graphics.Canvas on = new android.graphics.Canvas(art); android.graphics.Paint p = new android.graphics.Paint();
             for (int i = 0; i < 2500; i++) { p.setColor(0xFF000000 | r.nextInt(0xFFFFFF)); on.drawCircle(r.nextInt(600), r.nextInt(600), 2 + r.nextInt(9), p); }
