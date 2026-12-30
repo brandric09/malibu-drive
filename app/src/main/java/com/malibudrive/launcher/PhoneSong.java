@@ -213,11 +213,27 @@ final class PhoneSong extends Thread {
         catch (IOException e) { link = null; try { s.close(); } catch (IOException ignored) {} throw e; }
     }
 
+    private volatile long heard;
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            if (link == null || closed) return;
+            if (android.os.SystemClock.elapsedRealtime() - heard > 26_000) { hangUp(); return; }
+            MAIN.postDelayed(this, 5_000);
+        }
+    };
+
     private void listen(InputStream from) {
+        heard = android.os.SystemClock.elapsedRealtime();
+        MAIN.removeCallbacks(watch);
+        MAIN.postDelayed(watch, 5_000);
         say("connected");
         Closeable open = link;
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(from, 16 * 1024))) {
-            while (!closed && wanted) take(SongWire.read(in));
+            while (!closed && wanted) {
+                SongWire next = SongWire.read(in);
+                heard = android.os.SystemClock.elapsedRealtime();
+                take(next);
+            }
         } catch (IOException e) { /* the phone left */ }
         finally {
             link = null;

@@ -1017,7 +1017,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (banner.getParent() != null) ((ViewGroup) banner.getParent()).removeView(banner);
     }
 
-    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13", "com.malibudrive.home14", "com.malibudrive.home15"};
+    private static final String[] OLD_VERSIONS = {"com.malibudrive.launcher", "com.malibudrive.home", "com.malibudrive.radio", "com.malibudrive.drive", "com.malibudrive.auto", "com.malibudrive.main", "com.malibudrive.one", "com.malibudrive.home2", "com.malibudrive.home3", "com.malibudrive.home4", "com.malibudrive.home5", "com.malibudrive.home6", "com.malibudrive.home7", "com.malibudrive.home8", "com.malibudrive.home9", "com.malibudrive.home10", "com.malibudrive.home11", "com.malibudrive.home12", "com.malibudrive.home13", "com.malibudrive.home14", "com.malibudrive.home15", "com.malibudrive.home16"};
     private boolean oldOffered;
 
     private String oldVersion() {
@@ -1494,7 +1494,7 @@ public final class MainActivity extends Activity implements SensorEventListener 
         if (settingsTab == 0) {
             section(page, "SYSTEM");
             setting(page, "Android settings", "Wi-Fi, hotspot, apps and everything else on the radio", v -> openAndroidSettings());
-            setting(page, "Uninstall Malibu Drive", "This is version 2.4",
+            setting(page, "Uninstall Malibu Drive", "This is version 2.5",
                     v -> openPackageScreen(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, getPackageName()));
             if (oldInstalled()) setting(page, "Remove old version", "Deletes the earlier Malibu Drive", v -> removeOld());
             section(page, "DISPLAY");

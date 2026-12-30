@@ -73,10 +73,11 @@ public final class Songs extends NotificationListenerService {
     private MediaController player;
     private Offer offer;
     private int asked;
+    private long lastCar;
 
     /** The newest song; every connected radio waits here for a change. */
     private static final Object NEW = new Object();
-    private static SongWire song;
+    private static SongWire song, quick;
     private static int count;
 
     private final MediaSessionManager.OnActiveSessionsChangedListener changed = this::pick;
@@ -118,6 +119,9 @@ public final class Songs extends NotificationListenerService {
     void again() {
         try { if (sessions != null) pick(sessions.getActiveSessions(me())); } catch (SecurityException e) { return; }
         boolean car = inCar();
+        long now = android.os.SystemClock.elapsedRealtime();
+        // A pause between songs, or a blink of the connection, is no reason to hang up on the radio.
+        if (car) lastCar = now; else if (offer != null && lastCar != 0 && now - lastCar < 90_000) car = true;
         BluetoothAdapter b = BluetoothAdapter.getDefaultAdapter();
         if (!allowed(this)) linkState = "Nearby devices is not allowed yet";
         else if (b == null || !b.isEnabled()) linkState = "Bluetooth is off";
@@ -178,7 +182,8 @@ public final class Songs extends NotificationListenerService {
         if (title == null) return;
         String name = title, artist = by == null ? m.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) : by;
         work.execute(() -> {
-            byte[] picture = pack(find(m, from.getPackageName()));
+            Bitmap found = find(m, from.getPackageName());
+            byte[] picture = pack(found, SIDE, 78), tiny = picture == null || picture.length < 9000 ? null : pack(found, 150, 62);
             main.post(() -> {
                 if (mine != asked) return;
                 songState = name + (picture == null ? ": no picture found" : ": picture ready");
@@ -186,7 +191,7 @@ public final class Songs extends NotificationListenerService {
                 synchronized (NEW) {
                     if (song == null || !song.title.equals(now.title) || !song.artist.equals(now.artist) || !java.util.Arrays.equals(song.picture, now.picture)) {
                         // A picture already sent for this song is not taken away again.
-                        if (song == null || now.picture.length > 0 || !song.title.equals(now.title) || !song.artist.equals(now.artist)) { song = now; count++; NEW.notifyAll(); }
+                        if (song == null || now.picture.length > 0 || !song.title.equals(now.title) || !song.artist.equals(now.artist)) { song = now; quick = tiny == null ? null : new SongWire(name, shown, artist, tiny); count++; NEW.notifyAll(); }
                     }
                 }
                 HelperActivity.refresh();
@@ -243,14 +248,14 @@ public final class Songs extends NotificationListenerService {
     }
 
     /** Small enough to cross in about a second. */
-    private static byte[] pack(Bitmap b) {
+    private static byte[] pack(Bitmap b, int side, int quality) {
         if (b == null) return null;
         try {
             if (b.getConfig() == Bitmap.Config.HARDWARE) b = b.copy(Bitmap.Config.ARGB_8888, false);
-            float s = Math.min(1f, (float) SIDE / Math.min(b.getWidth(), b.getHeight()));
+            float s = Math.min(1f, (float) side / Math.min(b.getWidth(), b.getHeight()));
             Bitmap small = s < 1 ? Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * s), Math.round(b.getHeight() * s), true) : b;
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            return small.compress(Bitmap.CompressFormat.JPEG, 78, out) ? out.toByteArray() : null;
+            return small.compress(Bitmap.CompressFormat.JPEG, quality, out) ? out.toByteArray() : null;
         } catch (RuntimeException | OutOfMemoryError e) { return null; }   // the player threw its picture away
     }
 
@@ -310,11 +315,12 @@ public final class Songs extends NotificationListenerService {
         private void feed(DataOutputStream out) throws IOException, InterruptedException {
             int sent = -1;
             while (!closed) {
-                SongWire now = null;
+                SongWire now = null, first = null;
                 synchronized (NEW) {
                     if (count == sent || song == null) NEW.wait(10_000);
-                    if (count != sent && song != null) { now = song; sent = count; }
+                    if (count != sent && song != null) { now = song; first = quick; sent = count; }
                 }
+                if (first != null) first.write(out);   // there at once; the sharp one follows
                 if (now != null) now.write(out); else SongWire.ping(out);
             }
         }
@@ -403,6 +409,9 @@ public final class Songs extends NotificationListenerService {
             for (BluetoothServerSocket s : new BluetoothServerSocket[] {near, classic}) if (s != null) try { s.close(); } catch (IOException e) { /* closed */ }
             synchronized (NEW) { NEW.notifyAll(); }
             BluetoothGattServer s = lines;
+            Pieces p = listener;
+            if (p != null) { p.gone = true; p.sent.release(); }
+            if (s != null && p != null) try { s.cancelConnection(p.radio); } catch (RuntimeException e) { /* Bluetooth is off */ }
             lines = null;
             if (s != null) try { s.close(); } catch (RuntimeException e) { /* Bluetooth is off */ }
         }
