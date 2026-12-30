@@ -67,7 +67,7 @@ public final class HelperActivity extends Activity {
 
     private void draw() {
         page.removeAllViews();
-        text("Malibu Song Helper 1.1", 28, Color.BLACK, true, 0);
+        text("Malibu Song Helper 1.2", 28, Color.BLACK, true, 0);
         text("Sends the picture of the song that is playing to Malibu Drive on your radio. No hotspot needed.", 16, 0xFF444444, false, 6);
         boolean one = songs(), two = Songs.allowed(this);
         text((one ? "✓  " : "1.  ") + "Let it see your music", 20, one ? 0xFF1B7F3B : Color.BLACK, true, 28);
